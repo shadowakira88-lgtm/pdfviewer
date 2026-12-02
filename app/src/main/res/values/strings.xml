@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PDF Viewer</string>
+    <string name="open_pdf">Buka PDF</string>
+    <string name="recent_files">Fail terkini</string>
+    <string name="empty_recent">Belum ada fail. Tekan Buka PDF untuk mula.</string>
+    <string name="version_fmt">Versi %1$s</string>
+    <string name="menu_update">Semak kemaskini</string>
+    <string name="menu_goto">Pergi ke halaman</string>
+    <string name="menu_night">Mod malam</string>
+    <string name="goto_title">Pergi ke halaman</string>
+    <string name="goto_hint">1 hingga %1$d</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Batal</string>
+    <string name="later">Kemudian</string>
+    <string name="remove">Buang</string>
+    <string name="remove_title">Buang dari senarai?</string>
+    <string name="update_available">Kemaskini tersedia</string>
+    <string name="update_msg">Versi baharu %1$s sudah ada.\n\n%2$s</string>
+    <string name="update_now">Kemaskini</string>
+    <string name="downloading">Memuat turun kemaskini...</string>
+    <string name="up_to_date">Anda sudah guna versi terkini</string>
+    <string name="update_check_failed">Gagal semak kemaskini</string>
+    <string name="download_failed">Gagal muat turun kemaskini</string>
+    <string name="allow_install">Benarkan app ini memasang app, kemudian kembali ke sini</string>
+    <string name="err_password">PDF berkata laluan belum disokong</string>
+    <string name="err_open">Fail PDF tidak dapat dibuka</string>
+    <string name="page_fmt">%1$d / %2$d</string>
+    <string name="page_info_fmt">Halaman %1$d / %2$d · %3$s</string>
+</resources>
