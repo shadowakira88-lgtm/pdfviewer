@@ -17,6 +17,7 @@ object OutputSaver {
 
     fun mimeFor(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
         "pdf" -> "application/pdf"
+        "txt", "log", "md", "csv" -> "text/plain"
         "jpg", "jpeg" -> "image/jpeg"
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

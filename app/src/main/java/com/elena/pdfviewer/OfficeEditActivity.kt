@@ -44,6 +44,8 @@ class OfficeEditActivity : AppCompatActivity() {
     private var name = "document"
     private var docx: DocxEditor? = null
     private var xlsx: XlsxEditor? = null
+    private var txtEdit: EditText? = null
+    private var txtInitial: String? = null
     private var dirty = false
 
     private lateinit var toolbar: MaterialToolbar
@@ -121,10 +123,22 @@ class OfficeEditActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) {
                     val data = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw java.io.IOException("Could not read the file")
-                    if (kind == "xlsx") xlsx = XlsxEditor(data) else docx = DocxEditor(data)
+                    when (kind) {
+                        "xlsx" -> xlsx = XlsxEditor(data)
+                        "txt" -> {
+                            val d = if (data.size > 4_000_000) throw java.io.IOException("This text file is too large to edit (over 4 MB)") else data
+                            val u = String(d, Charsets.UTF_8)
+                            txtInitial = (if (u.contains('\uFFFD')) String(d, Charsets.ISO_8859_1) else u).removePrefix("\uFEFF")
+                        }
+                        else -> docx = DocxEditor(data)
+                    }
                 }
                 busy(false)
-                if (kind == "xlsx") buildGrid() else buildDoc()
+                when (kind) {
+                    "xlsx" -> buildGrid()
+                    "txt" -> buildTxt()
+                    else -> buildDoc()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -137,6 +151,32 @@ class OfficeEditActivity : AppCompatActivity() {
                     .show()
             }
         }
+    }
+
+    // ---------- Teks ----------
+
+    private fun buildTxt() {
+        val et = EditText(this).apply {
+            setText(txtInitial ?: "")
+            gravity = Gravity.TOP or Gravity.START
+            typeface = Typeface.MONOSPACE
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            background = null
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { dirty = true }
+            })
+        }
+        txtEdit = et
+        content.removeAllViews()
+        content.addView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(et, FrameLayout.LayoutParams(-1, -1))
+        }, FrameLayout.LayoutParams(-1, -1))
+        dirty = false
     }
 
     // ---------- Word ----------
@@ -357,12 +397,17 @@ class OfficeEditActivity : AppCompatActivity() {
 
     private fun save(replace: Boolean) {
         busy(true)
-        val ext = if (kind == "xlsx") "xlsx" else "docx"
+        val ext = when (kind) { "xlsx" -> "xlsx"; "txt" -> "txt"; else -> "docx" }
+        val txtNow = txtEdit?.text?.toString()
         val base = name.replace(Regex("\\.[A-Za-z0-9]{2,5}$"), "")
         lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val bytes = if (kind == "xlsx") xlsx!!.save() else docx!!.save()
+                    val bytes = when (kind) {
+                        "xlsx" -> xlsx!!.save()
+                        "txt" -> (txtNow ?: "").toByteArray(Charsets.UTF_8)
+                        else -> docx!!.save()
+                    }
                     var replaced = false
                     if (replace) {
                         try {

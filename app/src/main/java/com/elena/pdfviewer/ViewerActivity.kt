@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.color.MaterialColors
 import com.elena.pdfviewer.conv.DocxToPdf
 import com.elena.pdfviewer.conv.PptxToPdf
+import com.elena.pdfviewer.conv.TextToPdf
 import com.elena.pdfviewer.conv.XlsxToPdf
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -111,7 +112,7 @@ class ViewerActivity : AppCompatActivity() {
             toolbar.setPadding(0, sb.top, 0, 0)
             toolbar.layoutParams.height = barH + sb.top
             toolbar.requestLayout()
-            rv.setPadding(0, 0, 0, sb.bottom)
+            rv.basePadBottom = sb.bottom
             (pageLabel.layoutParams as FrameLayout.LayoutParams).bottomMargin = labelMargin + sb.bottom
             pageLabel.requestLayout()
             insets
@@ -195,6 +196,7 @@ class ViewerActivity : AppCompatActivity() {
             n.endsWith(".docx") || mime == ToolsActivity.DOCX -> "docx"
             n.endsWith(".xlsx") || mime == ToolsActivity.XLSX -> "xlsx"
             n.endsWith(".pptx") || mime == ToolsActivity.PPTX -> "pptx"
+            n.endsWith(".txt") || n.endsWith(".log") || n.endsWith(".md") || n.endsWith(".csv") || mime == "text/plain" -> "txt"
             n.endsWith(".doc") || n.endsWith(".xls") || n.endsWith(".ppt") -> "legacy"
             else -> "pdf"
         }
@@ -206,6 +208,7 @@ class ViewerActivity : AppCompatActivity() {
         val sink = AndroidSink(this)
         try {
             when (kind) {
+                "txt" -> TextToPdf.convert(decodeText(data), sink)
                 "docx" -> DocxToPdf.convert(data, sink)
                 "xlsx" -> XlsxToPdf.convert(data, sink)
                 else -> PptxToPdf.convert(data, sink)
@@ -217,6 +220,12 @@ class ViewerActivity : AppCompatActivity() {
         } finally {
             sink.doc.close()
         }
+    }
+
+    private fun decodeText(data: ByteArray): String {
+        val d = if (data.size > 4_000_000) data.copyOf(4_000_000) else data
+        val utf8 = String(d, Charsets.UTF_8)
+        return (if (utf8.contains('\uFFFD')) String(d, Charsets.ISO_8859_1) else utf8).removePrefix("\uFEFF")
     }
 
     private fun openRenderer(uri: Uri): Pair<ParcelFileDescriptor, PdfRenderer> {
@@ -374,7 +383,17 @@ class ViewerActivity : AppCompatActivity() {
                             i.putExtra("name", supportActionBar?.title?.toString())
                             i.putExtra("kind", kind)
                             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                            editLauncher.launch(i)
+                            try {
+                                editLauncher.launch(i)
+                            } catch (e: SecurityException) {
+                                // Sumber fail tidak beri kebenaran tulis: buka tanpa bendera tulis (simpan akan jadi salinan)
+                                i.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                try {
+                                    editLauncher.launch(i)
+                                } catch (e2: Exception) {
+                                    Toast.makeText(this, "Could not open the editor: ${e2.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
                         }
                     }
                 }

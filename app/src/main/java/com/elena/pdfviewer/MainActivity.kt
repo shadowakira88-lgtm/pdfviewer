@@ -122,7 +122,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.btnOpen).setOnClickListener {
             openContract.initialUri = null
-            picker.launch(arrayOf("application/pdf", ToolsActivity.DOCX, ToolsActivity.XLSX, ToolsActivity.PPTX))
+            picker.launch(arrayOf("application/pdf", ToolsActivity.DOCX, ToolsActivity.XLSX, ToolsActivity.PPTX, "text/plain"))
         }
         findViewById<TextView>(R.id.version).text =
             getString(R.string.version_fmt, BuildConfig.VERSION_NAME)
@@ -138,9 +138,28 @@ class MainActivity : AppCompatActivity() {
         checkUpdate(manual = false)
     }
 
+    private fun showLastCrash() {
+        val f = File(filesDir, "crash.txt")
+        if (!f.exists()) return
+        val text = try { f.readText() } catch (_: Exception) { "" }
+        f.delete()
+        if (text.isBlank()) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle("The app closed unexpectedly last time")
+            .setMessage(text.take(1200))
+            .setPositiveButton("Copy details") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("crash", text))
+                toast("Copied")
+            }
+            .setNegativeButton(R.string.ok, null)
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
         refresh()
+        showLastCrash()
         val apk = pendingApk
         if (apk != null && UpdateManager.canInstall(this)) {
             pendingApk = null
@@ -316,7 +335,7 @@ class MainActivity : AppCompatActivity() {
                     renaming = f
                     pendingName = newName
                     grantContract.initialUri = old
-                    grantPicker.launch(arrayOf("application/pdf", ToolsActivity.DOCX, ToolsActivity.XLSX, ToolsActivity.PPTX))
+                    grantPicker.launch(arrayOf("application/pdf", ToolsActivity.DOCX, ToolsActivity.XLSX, ToolsActivity.PPTX, "text/plain"))
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()

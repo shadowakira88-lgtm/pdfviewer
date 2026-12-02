@@ -28,6 +28,17 @@ class ZoomRecyclerView @JvmOverloads constructor(
     var onSettled: ((Float) -> Unit)? = null
     var onTap: (() -> Unit)? = null
 
+    /** Padding bawah asas (inset bar navigasi); jarak tambahan dikira mengikut zoom. */
+    var basePadBottom = 0
+        set(v) { field = v; updatePad() }
+
+    private fun updatePad() {
+        // Bila di-zoom, hanya H/skala kandungan kelihatan: tambah ruang supaya halaman terakhir boleh digulung hingga hujung
+        val extra = if (scale > 1f && height > 0) (height - height / scale).toInt() else 0
+        val b = basePadBottom + extra
+        if (paddingBottom != b) setPadding(paddingLeft, paddingTop, paddingRight, b)
+    }
+
     private var vRem = 0f
     private var lastFx = 0f
     private var lastFy = 0f
@@ -126,6 +137,7 @@ class ZoomRecyclerView @JvmOverloads constructor(
             scale = ns
         }
         clampPos()
+        updatePad()
         invalidate()
     }
 
@@ -153,6 +165,7 @@ class ZoomRecyclerView @JvmOverloads constructor(
         anim?.cancel()
         scale = 1f
         posX = 0f
+        updatePad()
         invalidate()
     }
 
@@ -172,6 +185,7 @@ class ZoomRecyclerView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         clampPos()
+        updatePad()
     }
 
     private fun scaled(ev: MotionEvent, action: Int = ev.actionMasked): MotionEvent {
