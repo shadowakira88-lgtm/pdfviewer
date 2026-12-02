@@ -179,7 +179,7 @@ class EditorActivity : AppCompatActivity(), EditCanvasView.Listener {
         canvas.tool = t
         for ((k, v) in toolViews) {
             val on = k == t
-            v.setTextColor(if (on) 0xFFD32F2F.toInt() else defaultTextColor)
+            v.setTextColor(if (on) 0xFF1565C0.toInt() else defaultTextColor)
             v.setTypeface(null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         }
     }

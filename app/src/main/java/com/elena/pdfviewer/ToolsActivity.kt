@@ -588,7 +588,7 @@ class ToolsActivity : AppCompatActivity() {
             cell.addView(label, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
             val check = TextView(parent.context).apply {
                 text = "✓"; setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER
-                setBackgroundColor(0xFFD32F2F.toInt()); visibility = View.GONE
+                setBackgroundColor(0xFF1565C0.toInt()); visibility = View.GONE
             }
             cell.addView(check, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END))
             return VH(cell, img, label, check)
@@ -598,7 +598,7 @@ class ToolsActivity : AppCompatActivity() {
             val e = entries[position]
             h.label.text = "${position + 1}"
             h.check.visibility = if (e.sel) View.VISIBLE else View.GONE
-            h.cell.setBackgroundColor(if (e.sel) 0x66D32F2F else 0x22888888)
+            h.cell.setBackgroundColor(if (e.sel) 0x661565C0 else 0x22888888)
             h.img.rotation = e.rot.toFloat()
             h.img.tag = e.src
             val cached = thumbCache.get(e.src)

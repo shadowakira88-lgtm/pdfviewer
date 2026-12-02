@@ -54,9 +54,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk pdfviewer.apk
+          cp app/build/outputs/apk/release/app-release.apk fileviewer.apk
           NOTES="${COMMIT_MSG:-New build}"
-          gh release create "v1.0.${{ github.run_number }}" pdfviewer.apk \
-            --title "PDF Viewer 1.0.${{ github.run_number }}" \
+          gh release create "v1.0.${{ github.run_number }}" fileviewer.apk \
+            --title "File Viewer 1.0.${{ github.run_number }}" \
             --notes "$NOTES" \
             --latest

@@ -10,10 +10,11 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 
 class PageAdapter(
     private val renderer: PdfRenderer,
@@ -21,12 +22,16 @@ class PageAdapter(
     private val scope: CoroutineScope
 ) : RecyclerView.Adapter<PageAdapter.VH>() {
 
-    /** Lebar setiap halaman dalam piksel (lebar skrin x zoom). */
+    /** Lebar susun atur halaman (lebar skrin). */
     var pageWidth = 0
+
+    /** Pengali resolusi render (zoom semasa) supaya halaman tajam bila di-zoom. */
+    var renderScale = 1f
     var night = false
 
     private val lock = Any()
     @Volatile private var closed = false
+    private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
 
     private val cache = object : LruCache<String, Bitmap>(
         (Runtime.getRuntime().maxMemory() / 4).toInt()
@@ -36,6 +41,7 @@ class PageAdapter(
 
     class VH(val img: ImageView) : RecyclerView.ViewHolder(img) {
         var job: Job? = null
+        var pos = -1
     }
 
     override fun getItemCount(): Int = ratios.size
@@ -51,42 +57,60 @@ class PageAdapter(
         return VH(iv)
     }
 
+    private fun renderWidth(w: Int) = minOf((w * renderScale).toInt(), MAX_RENDER_WIDTH).coerceAtLeast(1)
+
     override fun onBindViewHolder(holder: VH, position: Int) {
         val w = pageWidth.coerceAtLeast(1)
         val h = (w * ratios[position]).toInt().coerceAtLeast(1)
         val lp = holder.img.layoutParams
-        lp.width = w
-        lp.height = h
-        holder.img.layoutParams = lp
-        holder.img.setImageDrawable(null)
+        if (lp.height != h) {
+            lp.height = h
+            holder.img.layoutParams = lp
+        }
         holder.img.colorFilter = if (night) INVERT else null
 
         holder.job?.cancel()
-        val rw = minOf(w, MAX_RENDER_WIDTH)
-        val rh = (rw * ratios[position]).toInt().coerceAtLeast(1)
+        val rw = renderWidth(w)
         val key = "$position@$rw"
         val cached = cache.get(key)
         if (cached != null) {
             holder.img.setImageBitmap(cached)
+            holder.pos = position
+            prefetch(position + 1, rw)
             return
         }
+        // simpan gambar lama (jika halaman sama) sehingga versi tajam siap: tiada kelipan
+        if (holder.pos != position) holder.img.setImageDrawable(null)
+        holder.pos = position
         holder.job = scope.launch {
-            val bmp = withContext(Dispatchers.Default) {
-                val b = render(position, rw, rh)
-                if (b != null) cache.put(key, b)
-                b
+            val bmp = withContext(dispatcher) {
+                cache.get(key) ?: render(position, rw)?.also { cache.put(key, it) }
             }
-            if (bmp != null) holder.img.setImageBitmap(bmp)
+            if (bmp != null) {
+                holder.img.setImageBitmap(bmp)
+                prefetch(position + 1, rw)
+            }
+        }
+    }
+
+    private fun prefetch(p: Int, rw: Int) {
+        if (p < 0 || p >= ratios.size || renderScale > 1.05f) return
+        val key = "$p@$rw"
+        if (cache.get(key) != null) return
+        scope.launch(dispatcher) {
+            if (cache.get(key) == null) render(p, rw)?.let { cache.put(key, it) }
         }
     }
 
     override fun onViewRecycled(holder: VH) {
         holder.job?.cancel()
         holder.job = null
+        holder.pos = -1
         holder.img.setImageDrawable(null)
     }
 
-    private fun render(pos: Int, w: Int, h: Int): Bitmap? {
+    private fun render(pos: Int, w: Int): Bitmap? {
+        val h = (w * ratios[pos]).toInt().coerceAtLeast(1)
         synchronized(lock) {
             if (closed) return null
             return try {
@@ -115,10 +139,11 @@ class PageAdapter(
             }
         }
         cache.evictAll()
+        dispatcher.close()
     }
 
     companion object {
-        private const val MAX_RENDER_WIDTH = 2400
+        private const val MAX_RENDER_WIDTH = 2600
 
         private val INVERT: ColorFilter = ColorMatrixColorFilter(
             floatArrayOf(

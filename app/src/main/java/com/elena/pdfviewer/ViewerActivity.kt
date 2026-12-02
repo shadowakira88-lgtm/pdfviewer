@@ -14,7 +14,15 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.color.MaterialColors
+import com.elena.pdfviewer.conv.DocxToPdf
+import com.elena.pdfviewer.conv.PptxToPdf
+import com.elena.pdfviewer.conv.XlsxToPdf
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -34,11 +42,11 @@ import java.io.IOException
 
 class PasswordException : Exception()
 
-class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
+class ViewerActivity : AppCompatActivity() {
 
-    private lateinit var host: PinchZoomLayout
-    private lateinit var hsv: HorizontalScrollView
-    private lateinit var rv: RecyclerView
+    private lateinit var root: FrameLayout
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var rv: ZoomRecyclerView
     private lateinit var pageLabel: TextView
     private lateinit var progress: ProgressBar
     private lateinit var store: RecentStore
@@ -48,9 +56,9 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
     private var pfd: ParcelFileDescriptor? = null
     private var uriKey = ""
     private var pageCount = 0
-    private var zoom = 1f
-    private var baseWidth = 0
     private var night = false
+    private var kind = "pdf"
+    private var barsVisible = false
 
     private val editLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -71,20 +79,44 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val lp = window.attributes
+            lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = lp
+        }
         setContentView(R.layout.activity_viewer)
 
-        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
+        root = findViewById(R.id.root)
+        toolbar = findViewById(R.id.toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         toolbar.setNavigationOnClickListener { finish() }
+        toolbar.setBackgroundColor(
+            (MaterialColors.getColor(toolbar, com.google.android.material.R.attr.colorSurface) and 0x00FFFFFF) or 0xF2000000.toInt()
+        )
 
-        host = findViewById(R.id.host)
-        hsv = findViewById(R.id.hsv)
         rv = findViewById(R.id.rv)
         pageLabel = findViewById(R.id.pageLabel)
         progress = findViewById(R.id.progress)
         store = RecentStore(this)
         night = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("night", false)
+
+        val tv = android.util.TypedValue()
+        theme.resolveAttribute(android.R.attr.actionBarSize, tv, true)
+        val barH = android.util.TypedValue.complexToDimensionPixelSize(tv.data, resources.displayMetrics)
+        val labelMargin = (20 * resources.displayMetrics.density).toInt()
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val sb = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            toolbar.setPadding(0, sb.top, 0, 0)
+            toolbar.layoutParams.height = barH + sb.top
+            toolbar.requestLayout()
+            rv.setPadding(0, 0, 0, sb.bottom)
+            (pageLabel.layoutParams as FrameLayout.LayoutParams).bottomMargin = labelMargin + sb.bottom
+            pageLabel.requestLayout()
+            insets
+        }
+        setBars(false)
 
         llm = LinearLayoutManager(this)
         rv.layoutManager = llm
@@ -102,7 +134,10 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
             }
         })
 
-        host.listener = this
+        rv.onTap = { setBars(!barsVisible) }
+        rv.onSettled = { z ->
+            adapter?.let { it.renderScale = z; it.notifyDataSetChanged() }
+        }
         pageLabel.setOnClickListener { showGoto() }
 
         val uri = intent?.data
@@ -111,13 +146,18 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
             return
         }
         uriKey = uri.toString()
-        host.doOnLayout { load(uri) }
+        rv.doOnLayout { load(uri) }
     }
 
     // ---------- Buka dokumen ----------
 
     private fun load(uri: Uri) {
         progress.visibility = View.VISIBLE
+        kind = detectKind(uri)
+        if (kind == "legacy") {
+            fail("Old .doc/.xls/.ppt files are not supported. Save the file as .docx/.xlsx/.pptx first.")
+            return
+        }
         lifecycleScope.launch {
             try {
                 val doc = withContext(Dispatchers.IO) { openDoc(uri) }
@@ -148,7 +188,43 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
         return Doc(fd, renderer, ratios)
     }
 
+    private fun detectKind(uri: Uri): String {
+        val n = queryName(uri).lowercase()
+        val mime = contentResolver.getType(uri) ?: ""
+        return when {
+            n.endsWith(".docx") || mime == ToolsActivity.DOCX -> "docx"
+            n.endsWith(".xlsx") || mime == ToolsActivity.XLSX -> "xlsx"
+            n.endsWith(".pptx") || mime == ToolsActivity.PPTX -> "pptx"
+            n.endsWith(".doc") || n.endsWith(".xls") || n.endsWith(".ppt") -> "legacy"
+            else -> "pdf"
+        }
+    }
+
+    /** Fail Office ditukar kepada PDF sementara supaya boleh dipaparkan seperti dokumen. */
+    private fun convertOffice(uri: Uri): File {
+        val data = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("No data")
+        val sink = AndroidSink(this)
+        try {
+            when (kind) {
+                "docx" -> DocxToPdf.convert(data, sink)
+                "xlsx" -> XlsxToPdf.convert(data, sink)
+                else -> PptxToPdf.convert(data, sink)
+            }
+            sink.finish()
+            val f = File(cacheDir, "office.pdf")
+            f.outputStream().use { sink.doc.writeTo(it) }
+            return f
+        } finally {
+            sink.doc.close()
+        }
+    }
+
     private fun openRenderer(uri: Uri): Pair<ParcelFileDescriptor, PdfRenderer> {
+        if (kind != "pdf") {
+            val f = convertOffice(uri)
+            val p = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+            return p to PdfRenderer(p)
+        }
         var fd: ParcelFileDescriptor? = null
         try {
             fd = contentResolver.openFileDescriptor(uri, "r")
@@ -178,24 +254,21 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
         progress.visibility = View.GONE
         pfd = doc.pfd
         pageCount = doc.ratios.size
-        baseWidth = host.width
-        zoom = 1f
-        host.zoom = 1f
+        rv.resetZoom()
 
         val name = queryName(uri)
         supportActionBar?.title = name
         store.touch(uriKey, name, pageCount)
 
         val ad = PageAdapter(doc.renderer, doc.ratios, lifecycleScope)
-        ad.pageWidth = baseWidth
+        ad.pageWidth = rv.width
         ad.night = night
         adapter = ad
-        rv.layoutParams.width = baseWidth
         rv.adapter = ad
 
         val last = (store.find(uriKey)?.page ?: 0).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (last > 0) llm.scrollToPositionWithOffset(last, 0)
-        pageLabel.visibility = View.VISIBLE
+        pageLabel.visibility = if (barsVisible) View.VISIBLE else View.GONE
         updateLabel()
     }
 
@@ -216,7 +289,7 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
                 }
         } catch (_: Exception) {
         }
-        return uri.lastPathSegment?.substringAfterLast('/') ?: "PDF"
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "File"
     }
 
     // ---------- Halaman ----------
@@ -257,38 +330,28 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
             .show()
     }
 
-    // ---------- Zoom ----------
+    // ---------- Skrin penuh (ketik untuk tunjuk/sembunyi) ----------
 
-    override fun onPinchCommit(ratio: Float, focusX: Float, focusY: Float) {
-        applyZoom(ratio, focusX, focusY)
+    private fun setBars(show: Boolean) {
+        barsVisible = show
+        val c = WindowInsetsControllerCompat(window, window.decorView)
+        if (show) {
+            c.show(WindowInsetsCompat.Type.systemBars())
+            toolbar.visibility = View.VISIBLE
+            if (adapter != null) pageLabel.visibility = View.VISIBLE
+        } else {
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.systemBars())
+            toolbar.visibility = View.GONE
+            pageLabel.visibility = View.GONE
+        }
     }
 
-    override fun onDoubleTap(x: Float, y: Float) {
-        val target = if (zoom > 1.2f) 1f else 2.5f
-        applyZoom(target / zoom, x, y)
-    }
-
-    private fun applyZoom(ratio: Float, fx: Float, fy: Float) {
-        val ad = adapter ?: return
-        val newZoom = (zoom * ratio).coerceIn(1f, host.maxZoom)
-        val r = newZoom / zoom
-        if (r > 0.999f && r < 1.001f) return
-
-        val first = llm.findFirstVisibleItemPosition().coerceAtLeast(0)
-        val top = llm.findViewByPosition(first)?.top ?: 0
-        val sx = hsv.scrollX
-
-        zoom = newZoom
-        host.zoom = newZoom
-        val w = (baseWidth * newZoom).toInt()
-        rv.layoutParams.width = w
-        rv.requestLayout()
-        ad.pageWidth = w
-        ad.notifyDataSetChanged()
-
-        // Kekalkan titik fokus di tempat yang sama
-        llm.scrollToPositionWithOffset(first, (fy - (fy - top) * r).toInt())
-        hsv.post { hsv.scrollTo(((sx + fx) * r - fx).toInt().coerceAtLeast(0), 0) }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !barsVisible) {
+            WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     // ---------- Menu ----------
@@ -303,11 +366,17 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
         return when (item.itemId) {
             R.id.action_edit -> {
                 if (adapter != null) {
-                    val i = Intent(this, EditorActivity::class.java)
-                    i.data = Uri.parse(uriKey)
-                    i.putExtra("name", supportActionBar?.title?.toString())
-                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                    editLauncher.launch(i)
+                    when (kind) {
+                        "pptx" -> Toast.makeText(this, "Editing PowerPoint files is not supported yet", Toast.LENGTH_LONG).show()
+                        else -> {
+                            val i = Intent(this, if (kind == "pdf") EditorActivity::class.java else OfficeEditActivity::class.java)
+                            i.data = Uri.parse(uriKey)
+                            i.putExtra("name", supportActionBar?.title?.toString())
+                            i.putExtra("kind", kind)
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                            editLauncher.launch(i)
+                        }
+                    }
                 }
                 true
             }

@@ -122,7 +122,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.btnOpen).setOnClickListener {
             openContract.initialUri = null
-            picker.launch(arrayOf("application/pdf"))
+            picker.launch(arrayOf("application/pdf", ToolsActivity.DOCX, ToolsActivity.XLSX, ToolsActivity.PPTX))
         }
         findViewById<TextView>(R.id.version).text =
             getString(R.string.version_fmt, BuildConfig.VERSION_NAME)
@@ -186,7 +186,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun askRename(f: RecentFile) {
-        val base = f.name.replace(Regex("(?i)\\.pdf$"), "")
+        val extRaw = Regex("\\.[A-Za-z0-9]{2,5}$").find(f.name)?.value ?: ".pdf"
+        val base = f.name.removeSuffix(extRaw)
         val dens = resources.displayMetrics.density
         val et = EditText(this).apply {
             setText(base)
@@ -194,7 +195,7 @@ class MainActivity : AppCompatActivity() {
             setSingleLine(true)
         }
         val ext = TextView(this).apply {
-            text = ".pdf"
+            text = extRaw
             textSize = 18f
             setPadding((2 * dens).toInt(), 0, 0, (10 * dens).toInt())
         }
@@ -210,9 +211,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Rename file")
             .setView(row)
             .setPositiveButton("Rename") { _, _ ->
-                val typed = et.text.toString().trim().replace(Regex("(?i)\\.pdf$"), "").replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                val typed = et.text.toString().trim().removeSuffix(extRaw).replace(Regex("[\\\\/:*?\"<>|]"), "_")
                 if (typed.isEmpty()) return@setPositiveButton
-                val n = "$typed.pdf"
+                val n = typed + extRaw
                 if (n != f.name) doRename(f, n, true)
             }
             .setNegativeButton(R.string.cancel, null)
@@ -315,7 +316,7 @@ class MainActivity : AppCompatActivity() {
                     renaming = f
                     pendingName = newName
                     grantContract.initialUri = old
-                    grantPicker.launch(arrayOf("application/pdf"))
+                    grantPicker.launch(arrayOf("application/pdf", ToolsActivity.DOCX, ToolsActivity.XLSX, ToolsActivity.PPTX))
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()

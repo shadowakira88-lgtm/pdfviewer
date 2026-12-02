@@ -9,9 +9,9 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 
-/** Simpan hasil ke Downloads/PDF Viewer (MediaStore); Android lama guna folder fail app. */
+/** Simpan hasil ke Downloads/File Viewer (MediaStore); Android lama guna folder fail app. */
 object OutputSaver {
-    const val FOLDER = "PDF Viewer"
+    const val FOLDER = "File Viewer"
 
     class Saved(val uri: Uri, val displayPath: String, val name: String, val mime: String)
 
