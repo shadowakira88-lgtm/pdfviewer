@@ -1,6 +1,16 @@
 package com.elena.pdfviewer
 
+import android.app.RecoverableSecurityException
 import android.content.ClipData
+import android.content.ContentValues
+import android.content.IntentSender
+import android.os.Build
+import android.provider.MediaStore
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -176,29 +186,115 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun askRename(f: RecentFile) {
-        val et = EditText(this)
-        et.setText(f.name)
-        et.setSelection(0, f.name.removeSuffix(".pdf").removeSuffix(".PDF").length)
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val box = FrameLayout(this)
-        box.setPadding(pad, pad / 2, pad, 0)
-        box.addView(et)
-        MaterialAlertDialogBuilder(this)
+        val base = f.name.replace(Regex("(?i)\\.pdf$"), "")
+        val dens = resources.displayMetrics.density
+        val et = EditText(this).apply {
+            setText(base)
+            setSelection(0, base.length)
+            setSingleLine(true)
+        }
+        val ext = TextView(this).apply {
+            text = ".pdf"
+            textSize = 18f
+            setPadding((2 * dens).toInt(), 0, 0, (10 * dens).toInt())
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.BOTTOM
+            val pad = (20 * dens).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(et, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(ext)
+        }
+        val dlg = MaterialAlertDialogBuilder(this)
             .setTitle("Rename file")
-            .setView(box)
+            .setView(row)
             .setPositiveButton("Rename") { _, _ ->
-                var n = et.text.toString().trim()
-                if (n.isEmpty()) return@setPositiveButton
-                if (!n.lowercase(Locale.ROOT).endsWith(".pdf")) n += ".pdf"
+                val typed = et.text.toString().trim().replace(Regex("(?i)\\.pdf$"), "").replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                if (typed.isEmpty()) return@setPositiveButton
+                val n = "$typed.pdf"
                 if (n != f.name) doRename(f, n, true)
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .create()
+        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dlg.show()
         et.requestFocus()
+        et.post {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                .showSoftInput(et, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    // ---------- Rename melalui MediaStore (tanpa perlu pilih fail semula) ----------
+
+    private var pendingMedia: Triple<RecentFile, Uri, String>? = null
+    private val writeLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        val p = pendingMedia
+        pendingMedia = null
+        if (res.resultCode == RESULT_OK && p != null) {
+            if (!mediaRename(p.first, p.second, p.third, false)) toast("Could not rename this file")
+        } else toast("Rename cancelled")
+    }
+
+    private fun toMediaUri(u: Uri): Uri? {
+        val a = u.authority ?: return null
+        if (a == "media") return u
+        if (Build.VERSION.SDK_INT >= 31 && a.contains("media.documents")) {
+            return try {
+                MediaStore.getMediaUri(this, u)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return null
+    }
+
+    private fun mediaRename(f: RecentFile, uri: Uri, newName: String, canAsk: Boolean): Boolean {
+        val cv = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, newName) }
+        try {
+            val n = contentResolver.update(uri, cv, null, null)
+            if (n > 0) {
+                var shown = newName
+                contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) shown = it.getString(0)
+                }
+                store.replace(f.uri, f.uri, shown)
+                refresh()
+                toast("Renamed to $shown")
+                return true
+            }
+            return false
+        } catch (e: SecurityException) {
+            if (!canAsk) return false
+            try {
+                val sender: IntentSender? = when {
+                    Build.VERSION.SDK_INT >= 30 -> MediaStore.createWriteRequest(contentResolver, listOf(uri)).intentSender
+                    Build.VERSION.SDK_INT >= 29 && e is RecoverableSecurityException -> e.userAction.actionIntent.intentSender
+                    else -> null
+                }
+                if (sender == null) return false
+                pendingMedia = Triple(f, uri, newName)
+                writeLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                return true
+            } catch (_: Exception) {
+                return false
+            }
+        } catch (e: Exception) {
+            return false
+        }
     }
 
     private fun doRename(f: RecentFile, newName: String, canAsk: Boolean) {
         val old = Uri.parse(f.uri)
+        val mediaUri = toMediaUri(old)
+        if (mediaUri != null) {
+            if (mediaRename(f, mediaUri, newName, canAsk)) return
+            if (old.authority == "media") {
+                toast("Could not rename. A file with this name may already exist.")
+                return
+            }
+        }
         var res: Uri? = null
         try {
             res = DocumentsContract.renameDocument(contentResolver, old, newName)
@@ -214,8 +310,8 @@ class MainActivity : AppCompatActivity() {
         } else if (canAsk) {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Permission needed")
-                .setMessage("This app needs permission to change this file. Select the same file again to allow it.")
-                .setPositiveButton("Select file") { _, _ ->
+                .setMessage("Android needs you to confirm this file once. Tap Continue, then choose the same file.")
+                .setPositiveButton("Continue") { _, _ ->
                     renaming = f
                     pendingName = newName
                     grantContract.initialUri = old
