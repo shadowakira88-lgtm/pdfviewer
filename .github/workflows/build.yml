@@ -27,9 +27,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build release APK
+        shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -PappVersionCode=${{ github.run_number }} --no-daemon
+          ./gradlew assembleRelease -PappVersionCode=${{ github.run_number }} --no-daemon --console=plain 2>&1 | tee build.log
+
+      - name: Publish build log (on failure)
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p /tmp/bl
+          [ -f build.log ] && cp build.log /tmp/bl/full.log || echo "no build.log" > /tmp/bl/full.log
+          grep -nE "^e: |^w: .*error|error:|FAILED|What went wrong|Execution failed|Unresolved|Could not|AAPT" -A4 /tmp/bl/full.log | head -400 > /tmp/bl/errors.txt || true
+          echo "run ${{ github.run_number }} sha ${{ github.sha }}" > /tmp/bl/info.txt
+          cd /tmp/bl
+          git init -q
+          git checkout -q -b buildlog
+          git config user.name ci
+          git config user.email ci@example.com
+          git add .
+          git commit -q -m "build log run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" buildlog
 
       - name: Publish release
         env:
@@ -37,7 +55,7 @@ jobs:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk pdfviewer.apk
-          NOTES="${COMMIT_MSG:-Binaan baharu}"
+          NOTES="${COMMIT_MSG:-New build}"
           gh release create "v1.0.${{ github.run_number }}" pdfviewer.apk \
             --title "PDF Viewer 1.0.${{ github.run_number }}" \
             --notes "$NOTES" \

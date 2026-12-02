@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_undo"
+        android:title="Undo"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_redo"
+        android:title="Redo"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_save"
+        android:title="Save"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_rotate"
+        android:title="Rotate page"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_delete_page"
+        android:title="Delete page"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_blank"
+        android:title="Insert blank page after"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_up"
+        android:title="Move page up"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_down"
+        android:title="Move page down"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_merge"
+        android:title="Append another PDF"
+        app:showAsAction="never" />
+</menu>

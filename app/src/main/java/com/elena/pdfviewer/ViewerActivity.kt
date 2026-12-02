@@ -1,7 +1,9 @@
 package com.elena.pdfviewer
 
+import android.content.Intent
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
+import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
@@ -49,6 +51,23 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
     private var zoom = 1f
     private var baseWidth = 0
     private var night = false
+
+    private val editLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+            if (r.resultCode == RESULT_OK) {
+                val u = r.data?.data
+                val replaced = r.data?.getBooleanExtra("replaced", false) == true
+                if (replaced || u == null) {
+                    recreate()
+                } else {
+                    val i = Intent(this, ViewerActivity::class.java)
+                    i.data = u
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(i)
+                    finish()
+                }
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -282,6 +301,16 @@ class ViewerActivity : AppCompatActivity(), PinchZoomLayout.Listener {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
+            R.id.action_edit -> {
+                if (adapter != null) {
+                    val i = Intent(this, EditorActivity::class.java)
+                    i.data = Uri.parse(uriKey)
+                    i.putExtra("name", supportActionBar?.title?.toString())
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    editLauncher.launch(i)
+                }
+                true
+            }
             R.id.action_goto -> {
                 showGoto()
                 true

@@ -1,15 +1,21 @@
 package com.elena.pdfviewer
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -31,18 +37,45 @@ class MainActivity : AppCompatActivity() {
     private lateinit var empty: TextView
     private var pendingApk: File? = null
 
-    private val picker =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) {
-                try {
-                    contentResolver.takePersistableUriPermission(
-                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (_: Exception) {
-                }
-                openPdf(uri)
+    private var renaming: RecentFile? = null
+    private var pendingName: String? = null
+
+    private val openContract = OpenDocRW()
+    private val picker = registerForActivityResult(openContract) { uri ->
+        if (uri != null) {
+            persist(uri)
+            openPdf(uri)
+        }
+    }
+
+    private val grantContract = OpenDocRW()
+    private val grantPicker = registerForActivityResult(grantContract) { uri ->
+        val f = renaming
+        val n = pendingName
+        renaming = null
+        pendingName = null
+        if (uri != null && f != null && n != null) {
+            persist(uri)
+            if (uri.toString() == f.uri) {
+                doRename(f, n, false)
+            } else {
+                toast("Please select the same file to allow renaming")
             }
         }
+    }
+
+    private fun persist(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (e: Exception) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,14 +94,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<MaterialButton>(R.id.btnOpen).setOnClickListener {
+            openContract.initialUri = null
             picker.launch(arrayOf("application/pdf"))
         }
         findViewById<TextView>(R.id.version).text =
             getString(R.string.version_fmt, BuildConfig.VERSION_NAME)
 
         adapter = RecentAdapter(
-            onClick = { openPdf(android.net.Uri.parse(it.uri)) },
-            onLongClick = { confirmRemove(it) }
+            onClick = { openPdf(Uri.parse(it.uri)) },
+            onMore = { f, anchor -> showFileMenu(f, anchor) }
         )
         val list = findViewById<RecyclerView>(R.id.recent)
         list.layoutManager = LinearLayoutManager(this)
@@ -93,11 +127,112 @@ class MainActivity : AppCompatActivity() {
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun openPdf(uri: android.net.Uri) {
+    private fun openPdf(uri: Uri) {
         val i = Intent(this, ViewerActivity::class.java)
         i.data = uri
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         startActivity(i)
+    }
+
+    // ---------- Menu setiap fail: Rename / Share / Show location / Remove ----------
+
+    private fun showFileMenu(f: RecentFile, anchor: View) {
+        val pm = PopupMenu(this, anchor)
+        pm.menu.add(0, 1, 0, "Rename")
+        pm.menu.add(0, 2, 1, "Share")
+        pm.menu.add(0, 3, 2, "Show location")
+        pm.menu.add(0, 4, 3, "Remove from list")
+        pm.setOnMenuItemClickListener {
+            when (it.itemId) {
+                1 -> askRename(f)
+                2 -> try {
+                    FileActions.share(this, Uri.parse(f.uri))
+                } catch (e: Exception) {
+                    toast("Could not share this file")
+                }
+                3 -> showLocation(f)
+                4 -> confirmRemove(f)
+            }
+            true
+        }
+        pm.show()
+    }
+
+    private fun askRename(f: RecentFile) {
+        val et = EditText(this)
+        et.setText(f.name)
+        et.setSelection(0, f.name.removeSuffix(".pdf").removeSuffix(".PDF").length)
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = FrameLayout(this)
+        box.setPadding(pad, pad / 2, pad, 0)
+        box.addView(et)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Rename file")
+            .setView(box)
+            .setPositiveButton("Rename") { _, _ ->
+                var n = et.text.toString().trim()
+                if (n.isEmpty()) return@setPositiveButton
+                if (!n.lowercase(Locale.ROOT).endsWith(".pdf")) n += ".pdf"
+                if (n != f.name) doRename(f, n, true)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+        et.requestFocus()
+    }
+
+    private fun doRename(f: RecentFile, newName: String, canAsk: Boolean) {
+        val old = Uri.parse(f.uri)
+        var res: Uri? = null
+        try {
+            res = DocumentsContract.renameDocument(contentResolver, old, newName)
+        } catch (e: Exception) {
+            res = null
+        }
+        if (res != null) {
+            persist(res)
+            val shown = FileActions.displayName(this, res) ?: newName
+            store.replace(f.uri, res.toString(), shown)
+            refresh()
+            toast("Renamed to $shown")
+        } else if (canAsk) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Permission needed")
+                .setMessage("This app needs permission to change this file. Select the same file again to allow it.")
+                .setPositiveButton("Select file") { _, _ ->
+                    renaming = f
+                    pendingName = newName
+                    grantContract.initialUri = old
+                    grantPicker.launch(arrayOf("application/pdf"))
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        } else {
+            toast("Could not rename this file")
+        }
+    }
+
+    private fun showLocation(f: RecentFile) {
+        val loc = FileActions.locate(this, Uri.parse(f.uri))
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle("File location")
+            .setMessage(loc.path)
+            .setNegativeButton("Copy path") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("path", loc.path))
+                toast("Path copied")
+            }
+            .setNeutralButton(R.string.ok, null)
+        val folder = loc.folderIntent
+        if (folder != null) {
+            b.setPositiveButton("Open folder") { _, _ ->
+                try {
+                    startActivity(folder)
+                } catch (e: Exception) {
+                    toast("No app can open this folder")
+                }
+            }
+        }
+        b.show()
     }
 
     private fun confirmRemove(f: RecentFile) {
@@ -185,15 +320,16 @@ class MainActivity : AppCompatActivity() {
 
     private class RecentAdapter(
         val onClick: (RecentFile) -> Unit,
-        val onLongClick: (RecentFile) -> Unit
+        val onMore: (RecentFile, View) -> Unit
     ) : RecyclerView.Adapter<RecentAdapter.VH>() {
 
         private var items: List<RecentFile> = emptyList()
-        private val fmt = SimpleDateFormat("d MMM yyyy, HH:mm", Locale("ms", "MY"))
+        private val fmt = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH)
 
         class VH(v: View) : RecyclerView.ViewHolder(v) {
             val name: TextView = v.findViewById(R.id.name)
             val info: TextView = v.findViewById(R.id.info)
+            val more: TextView = v.findViewById(R.id.more)
         }
 
         fun submit(list: List<RecentFile>) {
@@ -216,10 +352,7 @@ class MainActivity : AppCompatActivity() {
                 )
             } else date
             holder.itemView.setOnClickListener { onClick(f) }
-            holder.itemView.setOnLongClickListener {
-                onLongClick(f)
-                true
-            }
+            holder.more.setOnClickListener { onMore(f, holder.more) }
         }
     }
 }

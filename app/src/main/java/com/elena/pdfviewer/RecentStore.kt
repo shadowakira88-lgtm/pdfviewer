@@ -61,6 +61,10 @@ class RecentStore(ctx: Context) {
         save(all().map { if (it.uri == uri) it.copy(page = page) else it })
     }
 
+    fun replace(oldUri: String, newUri: String, name: String) {
+        save(all().map { if (it.uri == oldUri) it.copy(uri = newUri, name = name) else it })
+    }
+
     fun remove(uri: String) {
         save(all().filter { it.uri != uri })
     }
