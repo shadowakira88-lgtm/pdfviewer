@@ -177,7 +177,23 @@ class MainActivity : AppCompatActivity() {
         val i = Intent(this, ViewerActivity::class.java)
         i.data = uri
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        startActivity(i)
+        try {
+            startActivity(i)
+        } catch (e: SecurityException) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("File no longer available")
+                .setMessage(
+                    "Android no longer lets this app read this file. It was probably shared from another app " +
+                        "(for example WhatsApp) and the temporary access has ended.\n\n" +
+                        "Open it again from that app, or remove it from the list."
+                )
+                .setPositiveButton("Remove from list") { _, _ ->
+                    store.remove(uri.toString())
+                    refresh()
+                }
+                .setNegativeButton(R.string.ok, null)
+                .show()
+        }
     }
 
     // ---------- Menu setiap fail: Rename / Share / Show location / Remove ----------

@@ -59,7 +59,20 @@ class PageAdapter(
 
     private fun renderWidth(w: Int) = minOf((w * renderScale).toInt(), MAX_RENDER_WIDTH).coerceAtLeast(1)
 
-    override fun onBindViewHolder(holder: VH, position: Int) {
+    private fun baseWidth() = minOf(pageWidth.coerceAtLeast(1), MAX_RENDER_WIDTH)
+
+    override fun onBindViewHolder(holder: VH, position: Int) = bind(holder, position, false)
+
+    /** Kemas kini halaman yang kelihatan di tempat (selepas zoom/mod malam) tanpa mengosongkan gambar: tiada kelipan putih. */
+    fun refreshVisible(rv: RecyclerView) {
+        for (i in 0 until rv.childCount) {
+            val vh = rv.getChildViewHolder(rv.getChildAt(i)) as? VH ?: continue
+            val p = vh.bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION) bind(vh, p, true)
+        }
+    }
+
+    private fun bind(holder: VH, position: Int, refresh: Boolean) {
         val w = pageWidth.coerceAtLeast(1)
         val h = (w * ratios[position]).toInt().coerceAtLeast(1)
         val lp = holder.img.layoutParams
@@ -71,34 +84,49 @@ class PageAdapter(
 
         holder.job?.cancel()
         val rw = renderWidth(w)
+        val bw = baseWidth()
         val key = "$position@$rw"
         val cached = cache.get(key)
         if (cached != null) {
             holder.img.setImageBitmap(cached)
             holder.pos = position
-            prefetch(position + 1, rw)
+            prefetchNeighbors(position, bw)
             return
         }
-        // simpan gambar lama (jika halaman sama) sehingga versi tajam siap: tiada kelipan
-        if (holder.pos != position) holder.img.setImageDrawable(null)
+        // Tunjuk versi resolusi asas serta-merta (jika ada); jangan kosongkan gambar sedia ada
+        val low = cache.get("$position@$bw")
+        if (low != null) {
+            if (!refresh || holder.img.drawable == null) holder.img.setImageBitmap(low)
+        } else if (holder.pos != position) {
+            holder.img.setImageDrawable(null)
+        }
         holder.pos = position
         holder.job = scope.launch {
+            if (low == null && rw != bw) {
+                val b = withContext(dispatcher) {
+                    cache.get("$position@$bw") ?: render(position, bw)?.also { cache.put("$position@$bw", it) }
+                }
+                if (b != null && holder.img.drawable == null) holder.img.setImageBitmap(b)
+            }
             val bmp = withContext(dispatcher) {
                 cache.get(key) ?: render(position, rw)?.also { cache.put(key, it) }
             }
             if (bmp != null) {
                 holder.img.setImageBitmap(bmp)
-                prefetch(position + 1, rw)
+                prefetchNeighbors(position, bw)
             }
         }
     }
 
-    private fun prefetch(p: Int, rw: Int) {
-        if (p < 0 || p >= ratios.size || renderScale > 1.05f) return
-        val key = "$p@$rw"
-        if (cache.get(key) != null) return
-        scope.launch(dispatcher) {
-            if (cache.get(key) == null) render(p, rw)?.let { cache.put(key, it) }
+    /** Muat awal halaman sebelum/selepas pada resolusi asas supaya tatal tidak menunjukkan halaman putih. */
+    private fun prefetchNeighbors(p: Int, bw: Int) {
+        for (q in intArrayOf(p + 1, p - 1)) {
+            if (q < 0 || q >= ratios.size) continue
+            val key = "$q@$bw"
+            if (cache.get(key) != null) continue
+            scope.launch(dispatcher) {
+                if (cache.get(key) == null) render(q, bw)?.let { cache.put(key, it) }
+            }
         }
     }
 

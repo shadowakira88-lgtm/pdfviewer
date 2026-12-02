@@ -174,18 +174,46 @@ class ViewerActivity : AppCompatActivity() {
         }
         rv.onTransform = { inline?.position() }
         rv.onSettled = { z ->
-            adapter?.let { it.renderScale = z; it.notifyDataSetChanged() }
+            adapter?.let { it.renderScale = z; it.refreshVisible(rv) }
             inline?.refreshed()
         }
         pageLabel.setOnClickListener { showGoto() }
 
-        val uri = intent?.data
-        if (uri == null) {
+        val raw = intent?.data
+        if (raw == null) {
             finish()
             return
         }
+        val uri = resolveSource(raw)
         uriKey = uri.toString()
         rv.doOnLayout { load(uri) }
+    }
+
+    /**
+     * Fail dari app lain (cth. WhatsApp) hanya boleh dibaca buat sementara. Cuba kekalkan kebenaran;
+     * jika tak boleh, salin ke storan app supaya senarai terkini masih boleh dibuka kemudian.
+     */
+    private fun resolveSource(u: Uri): Uri {
+        if (u.scheme != "content" || u.authority == "$packageName.fileprovider") return u
+        try {
+            if (contentResolver.persistedUriPermissions.any { it.uri == u }) return u
+            contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            return u
+        } catch (_: Exception) {
+        }
+        return try {
+            val name = queryName(u).replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            val dir = File(File(filesDir, "opened"), Integer.toHexString(u.toString().hashCode()))
+            dir.mkdirs()
+            val f = File(dir, name)
+            if (!f.exists() || f.length() == 0L) {
+                val input = contentResolver.openInputStream(u) ?: return u
+                input.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+            }
+            androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        } catch (_: Exception) {
+            u
+        }
     }
 
     // ---------- Buka dokumen ----------
@@ -465,7 +493,7 @@ class ViewerActivity : AppCompatActivity() {
                 getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("night", night).apply()
                 adapter?.let {
                     it.night = night
-                    it.notifyDataSetChanged()
+                    it.refreshVisible(rv)
                 }
                 true
             }
