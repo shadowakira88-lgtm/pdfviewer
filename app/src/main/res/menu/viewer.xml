@@ -10,6 +10,10 @@
         android:title="@string/menu_goto"
         app:showAsAction="never" />
     <item
+        android:id="@+id/action_share"
+        android:title="@string/menu_share"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_night"
         android:checkable="true"
         android:title="@string/menu_night"

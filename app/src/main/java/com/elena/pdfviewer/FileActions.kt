@@ -33,10 +33,13 @@ object FileActions {
 
     fun share(ctx: Context, uri: Uri) {
         val i = Intent(Intent.ACTION_SEND)
-        i.type = "application/pdf"
+        val name = displayName(ctx, uri) ?: ""
+        val byName = OutputSaver.mimeFor(name)
+        i.type = if (byName != "application/octet-stream") byName else (ctx.contentResolver.getType(uri) ?: "*/*")
         i.putExtra(Intent.EXTRA_STREAM, uri)
+        i.clipData = android.content.ClipData.newRawUri(name, uri)
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        ctx.startActivity(Intent.createChooser(i, "Share PDF"))
+        ctx.startActivity(Intent.createChooser(i, "Share"))
     }
 
     fun displayName(ctx: Context, uri: Uri): String? {

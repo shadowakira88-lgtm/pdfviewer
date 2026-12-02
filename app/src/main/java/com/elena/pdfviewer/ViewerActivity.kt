@@ -487,6 +487,14 @@ class ViewerActivity : AppCompatActivity() {
                 showGoto()
                 true
             }
+            R.id.action_share -> {
+                try {
+                    FileActions.share(this, Uri.parse(uriKey))
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Could not share this file", Toast.LENGTH_LONG).show()
+                }
+                true
+            }
             R.id.action_night -> {
                 night = !night
                 item.isChecked = night
