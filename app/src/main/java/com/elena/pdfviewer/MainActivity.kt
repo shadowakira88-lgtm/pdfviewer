@@ -32,6 +32,15 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    private val toolModes = mapOf(
+        R.id.tool_merge to "merge", R.id.tool_split to "split", R.id.tool_remove to "remove",
+        R.id.tool_extract to "extract", R.id.tool_organize to "organize", R.id.tool_scan to "scan",
+        R.id.tool_jpg2pdf to "jpg2pdf", R.id.tool_word2pdf to "word2pdf", R.id.tool_ppt2pdf to "ppt2pdf",
+        R.id.tool_excel2pdf to "excel2pdf", R.id.tool_html2pdf to "html2pdf",
+        R.id.tool_pdf2jpg to "pdf2jpg", R.id.tool_pdf2word to "pdf2word", R.id.tool_pdf2ppt to "pdf2ppt",
+        R.id.tool_pdf2excel to "pdf2excel", R.id.tool_pdf2pdfa to "pdf2pdfa"
+    )
+
     private lateinit var store: RecentStore
     private lateinit var adapter: RecentAdapter
     private lateinit var empty: TextView
@@ -87,10 +96,18 @@ class MainActivity : AppCompatActivity() {
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
         toolbar.inflateMenu(R.menu.main)
         toolbar.setOnMenuItemClickListener {
-            if (it.itemId == R.id.action_update) {
-                checkUpdate(manual = true)
-                true
-            } else false
+            val mode = toolModes[it.itemId]
+            when {
+                it.itemId == R.id.action_update -> {
+                    checkUpdate(manual = true)
+                    true
+                }
+                mode != null -> {
+                    startActivity(Intent(this, ToolsActivity::class.java).putExtra(ToolsActivity.EXTRA_MODE, mode))
+                    true
+                }
+                else -> false
+            }
         }
 
         findViewById<MaterialButton>(R.id.btnOpen).setOnClickListener {

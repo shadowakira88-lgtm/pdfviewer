@@ -2,6 +2,43 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/menu_organize"
+        android:title="@string/menu_organize"
+        app:showAsAction="never">
+        <menu>
+            <item android:id="@+id/tool_merge" android:title="@string/tool_merge" />
+            <item android:id="@+id/tool_split" android:title="@string/tool_split" />
+            <item android:id="@+id/tool_remove" android:title="@string/tool_remove" />
+            <item android:id="@+id/tool_extract" android:title="@string/tool_extract" />
+            <item android:id="@+id/tool_organize" android:title="@string/tool_organize" />
+            <item android:id="@+id/tool_scan" android:title="@string/tool_scan" />
+        </menu>
+    </item>
+    <item
+        android:id="@+id/menu_to_pdf"
+        android:title="@string/menu_to_pdf"
+        app:showAsAction="never">
+        <menu>
+            <item android:id="@+id/tool_jpg2pdf" android:title="@string/tool_jpg2pdf" />
+            <item android:id="@+id/tool_word2pdf" android:title="@string/tool_word2pdf" />
+            <item android:id="@+id/tool_ppt2pdf" android:title="@string/tool_ppt2pdf" />
+            <item android:id="@+id/tool_excel2pdf" android:title="@string/tool_excel2pdf" />
+            <item android:id="@+id/tool_html2pdf" android:title="@string/tool_html2pdf" />
+        </menu>
+    </item>
+    <item
+        android:id="@+id/menu_from_pdf"
+        android:title="@string/menu_from_pdf"
+        app:showAsAction="never">
+        <menu>
+            <item android:id="@+id/tool_pdf2jpg" android:title="@string/tool_pdf2jpg" />
+            <item android:id="@+id/tool_pdf2word" android:title="@string/tool_pdf2word" />
+            <item android:id="@+id/tool_pdf2ppt" android:title="@string/tool_pdf2ppt" />
+            <item android:id="@+id/tool_pdf2excel" android:title="@string/tool_pdf2excel" />
+            <item android:id="@+id/tool_pdf2pdfa" android:title="@string/tool_pdf2pdfa" />
+        </menu>
+    </item>
+    <item
         android:id="@+id/action_update"
         android:title="@string/menu_update"
         app:showAsAction="never" />

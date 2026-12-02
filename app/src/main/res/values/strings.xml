@@ -28,4 +28,23 @@
     <string name="err_open">Could not open this PDF</string>
     <string name="page_fmt">%1$d / %2$d</string>
     <string name="page_info_fmt">Page %1$d / %2$d · %3$s</string>
+    <string name="menu_organize">Organize PDF</string>
+    <string name="menu_to_pdf">Convert to PDF</string>
+    <string name="menu_from_pdf">Convert from PDF</string>
+    <string name="tool_merge">Merge PDF</string>
+    <string name="tool_split">Split PDF</string>
+    <string name="tool_remove">Remove pages in PDF</string>
+    <string name="tool_extract">Extract pages in PDF</string>
+    <string name="tool_organize">Organize PDF</string>
+    <string name="tool_scan">Scan to PDF</string>
+    <string name="tool_jpg2pdf">JPG to PDF</string>
+    <string name="tool_word2pdf">Word to PDF</string>
+    <string name="tool_ppt2pdf">PowerPoint to PDF</string>
+    <string name="tool_excel2pdf">Excel to PDF</string>
+    <string name="tool_html2pdf">HTML to PDF</string>
+    <string name="tool_pdf2jpg">PDF to JPG</string>
+    <string name="tool_pdf2word">PDF to Word</string>
+    <string name="tool_pdf2ppt">PDF to PowerPoint</string>
+    <string name="tool_pdf2excel">PDF to Excel</string>
+    <string name="tool_pdf2pdfa">PDF to PDF/A</string>
 </resources>
