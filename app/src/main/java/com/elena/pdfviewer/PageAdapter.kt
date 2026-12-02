@@ -29,6 +29,20 @@ class PageAdapter(
     var renderScale = 1f
     var night = false
 
+    /** Putaran paparan: 0/90/180/270 darjah ikut arah jam. */
+    var rotation = 0
+        private set
+
+    fun setRotationDeg(r: Int) {
+        rotation = ((r % 360) + 360) % 360
+        cache.evictAll()
+    }
+
+    private fun ratio(p: Int): Float {
+        val r = ratios[p]
+        return if (rotation % 180 == 0) r else 1f / r
+    }
+
     private val lock = Any()
     @Volatile private var closed = false
     private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -73,8 +87,9 @@ class PageAdapter(
     }
 
     private fun bind(holder: VH, position: Int, refresh: Boolean) {
+        val rot = rotation
         val w = pageWidth.coerceAtLeast(1)
-        val h = (w * ratios[position]).toInt().coerceAtLeast(1)
+        val h = (w * ratio(position)).toInt().coerceAtLeast(1)
         val lp = holder.img.layoutParams
         if (lp.height != h) {
             lp.height = h
@@ -85,7 +100,7 @@ class PageAdapter(
         holder.job?.cancel()
         val rw = renderWidth(w)
         val bw = baseWidth()
-        val key = "$position@$rw"
+        val key = "$position@$rw@$rot"
         val cached = cache.get(key)
         if (cached != null) {
             holder.img.setImageBitmap(cached)
@@ -94,7 +109,7 @@ class PageAdapter(
             return
         }
         // Tunjuk versi resolusi asas serta-merta (jika ada); jangan kosongkan gambar sedia ada
-        val low = cache.get("$position@$bw")
+        val low = cache.get("$position@$bw@$rot")
         if (low != null) {
             if (!refresh || holder.img.drawable == null) holder.img.setImageBitmap(low)
         } else if (holder.pos != position) {
@@ -104,12 +119,12 @@ class PageAdapter(
         holder.job = scope.launch {
             if (low == null && rw != bw) {
                 val b = withContext(dispatcher) {
-                    cache.get("$position@$bw") ?: render(position, bw)?.also { cache.put("$position@$bw", it) }
+                    cache.get("$position@$bw@$rot") ?: render(position, bw, rot)?.also { cache.put("$position@$bw@$rot", it) }
                 }
                 if (b != null && holder.img.drawable == null) holder.img.setImageBitmap(b)
             }
             val bmp = withContext(dispatcher) {
-                cache.get(key) ?: render(position, rw)?.also { cache.put(key, it) }
+                cache.get(key) ?: render(position, rw, rot)?.also { cache.put(key, it) }
             }
             if (bmp != null) {
                 holder.img.setImageBitmap(bmp)
@@ -120,12 +135,13 @@ class PageAdapter(
 
     /** Muat awal halaman sebelum/selepas pada resolusi asas supaya tatal tidak menunjukkan halaman putih. */
     private fun prefetchNeighbors(p: Int, bw: Int) {
+        val rot = rotation
         for (q in intArrayOf(p + 1, p - 1)) {
             if (q < 0 || q >= ratios.size) continue
-            val key = "$q@$bw"
+            val key = "$q@$bw@$rot"
             if (cache.get(key) != null) continue
             scope.launch(dispatcher) {
-                if (cache.get(key) == null) render(q, bw)?.let { cache.put(key, it) }
+                if (cache.get(key) == null) render(q, bw, rot)?.let { cache.put(key, it) }
             }
         }
     }
@@ -137,17 +153,26 @@ class PageAdapter(
         holder.img.setImageDrawable(null)
     }
 
-    private fun render(pos: Int, w: Int): Bitmap? {
-        val h = (w * ratios[pos]).toInt().coerceAtLeast(1)
+    private fun render(pos: Int, w: Int, rot: Int): Bitmap? {
+        val sideways = rot % 180 != 0
+        val h = (w * (if (sideways) 1f / ratios[pos] else ratios[pos])).toInt().coerceAtLeast(1)
         synchronized(lock) {
             if (closed) return null
             return try {
-                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                // halaman asal dirender dahulu (lebar/tinggi bertukar jika 90/270), kemudian diputar
+                val sw = if (sideways) h else w
+                val sh = if (sideways) w else h
+                val bmp = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
                 bmp.eraseColor(Color.WHITE)
                 renderer.openPage(pos).use {
                     it.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 }
-                bmp
+                if (rot == 0) bmp else {
+                    val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }
+                    val rb = Bitmap.createBitmap(bmp, 0, 0, sw, sh, m, true)
+                    bmp.recycle()
+                    rb
+                }
             } catch (e: OutOfMemoryError) {
                 cache.evictAll()
                 null

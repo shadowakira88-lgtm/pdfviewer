@@ -10,6 +10,10 @@
         android:title="@string/menu_goto"
         app:showAsAction="never" />
     <item
+        android:id="@+id/action_rotate"
+        android:title="@string/menu_rotate"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_share"
         android:title="@string/menu_share"
         app:showAsAction="never" />

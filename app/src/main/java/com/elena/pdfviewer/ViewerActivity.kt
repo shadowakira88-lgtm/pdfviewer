@@ -487,6 +487,18 @@ class ViewerActivity : AppCompatActivity() {
                 showGoto()
                 true
             }
+            R.id.action_rotate -> {
+                adapter?.let { ad ->
+                    val page = currentPage()
+                    ad.setRotationDeg(ad.rotation + 90)
+                    ad.renderScale = 1f
+                    rv.resetZoom()
+                    ad.notifyDataSetChanged()
+                    llm.scrollToPositionWithOffset(page, 0)
+                    updateLabel()
+                }
+                true
+            }
             R.id.action_share -> {
                 try {
                     FileActions.share(this, Uri.parse(uriKey))
@@ -530,6 +542,16 @@ class ViewerActivity : AppCompatActivity() {
                 val xlsx = if (kind == "xlsx") withContext(Dispatchers.IO) { XlsxEditor(data) } else null
                 progress.visibility = View.GONE
                 AndroidSink.clearImageCache()
+                adapter?.let { ad ->
+                    if (ad.rotation != 0) {
+                        // kedudukan ketikan hanya tepat pada orientasi asal
+                        val page = currentPage()
+                        ad.setRotationDeg(0)
+                        rv.resetZoom()
+                        ad.notifyDataSetChanged()
+                        llm.scrollToPositionWithOffset(page, 0)
+                    }
+                }
                 val ie = InlineEditor(this@ViewerActivity, root, rv, llm, kind == "docx", docx, xlsx) { scheduleReload() }
                 ie.hits = curHits
                 ie.sizes = curSizes
