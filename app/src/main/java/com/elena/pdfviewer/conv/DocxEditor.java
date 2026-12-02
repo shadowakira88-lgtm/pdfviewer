@@ -193,10 +193,18 @@ public final class DocxEditor {
         }
     }
 
-    public byte[] save() throws Exception {
+    /** document.xml semasa (perubahan teks dikenakan). */
+    public byte[] snapshotXml() throws Exception {
         for (Para p : paras) if (!p.text.equals(p.orig)) { applyText(p); p.orig = p.text; }
+        return OoxmlEdit.serialize(doc);
+    }
+
+    /** Bahagian zip asal (imej, gaya...). Jangan diubah. */
+    public Map<String, byte[]> parts() { return files; }
+
+    public byte[] save() throws Exception {
         Map<String, byte[]> rep = new HashMap<>();
-        rep.put("word/document.xml", OoxmlEdit.serialize(doc));
+        rep.put("word/document.xml", snapshotXml());
         return OoxmlEdit.rezip(files, rep);
     }
 }

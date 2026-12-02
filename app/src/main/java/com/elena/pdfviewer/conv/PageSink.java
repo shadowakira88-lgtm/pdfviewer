@@ -27,4 +27,10 @@ public interface PageSink {
     void clip(float x, float y, float w, float h);
 
     void unclip();
+
+    /**
+     * Kawasan boleh diketuk untuk suntingan terus (koordinat pt pada halaman semasa).
+     * id: perenggan (docx) atau sel (xlsx, lihat XlsxToPdf.cellId). size: saiz fon pt.
+     */
+    default void hit(long id, float x, float y, float w, float h, float size) {}
 }

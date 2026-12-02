@@ -12,6 +12,12 @@ public final class XlsxToPdf {
 
     private static final class Cell { String text; boolean num; boolean bold; int fill; int col; }
 
+    /** ID sel untuk hit(): helaian, baris, lajur (berasaskan 1; helaian berasaskan 0). */
+    public static long cellId(int sheet, int row, int col) { return ((long) sheet << 40) | ((long) row << 16) | col; }
+    public static int idSheet(long id) { return (int) (id >> 40); }
+    public static int idRow(long id) { return (int) ((id >> 16) & 0xFFFFFF); }
+    public static int idCol(long id) { return (int) (id & 0xFFFF); }
+
     public static void convert(byte[] xlsx, PageSink m) throws Exception {
         Map<String, byte[]> files = Ooxml.unzip(xlsx);
         Element wb = Ooxml.root(files, "xl/workbook.xml");
@@ -45,12 +51,14 @@ public final class XlsxToPdf {
         }
         Element sheets = Ooxml.child(wb, "sheets");
         boolean any = false;
+        int sheetIdx = -1;
         for (Element sh : Ooxml.children(sheets, "sheet")) {
             String path = wrels.get(Ooxml.attr(sh, "r:id"));
-            if (path == null) continue;
+            if (path == null || !files.containsKey(path)) continue;
+            sheetIdx++;
             Element ws = Ooxml.root(files, path);
             if (ws == null) continue;
-            if (drawSheet(m, ws, shared, fontBold, fills, xfs)) any = true;
+            if (drawSheet(m, ws, shared, fontBold, fills, xfs, sheetIdx)) any = true;
         }
         if (!any) m.newPage(595.3f, 841.9f);
     }
@@ -58,7 +66,7 @@ public final class XlsxToPdf {
     private static String tail6(String s) { return s == null ? null : s.length() >= 6 ? s.substring(s.length() - 6) : s; }
 
     private static boolean drawSheet(PageSink m, Element ws, List<String> shared, List<Boolean> fontBold,
-                                     List<Integer> fills, List<int[]> xfs) {
+                                     List<Integer> fills, List<int[]> xfs, int sheetIdx) {
         Element sd = Ooxml.child(ws, "sheetData");
         if (sd == null) return false;
         Map<Integer, Float> colW = new HashMap<>();
@@ -71,8 +79,13 @@ public final class XlsxToPdf {
         float defCol = 8.43f * 5.6f;
         List<List<Cell>> rows = new ArrayList<>();
         List<Float> rowH = new ArrayList<>();
+        List<Integer> rowNo = new ArrayList<>();
         int maxCol = 0;
+        int autoRow = 0;
         for (Element r : Ooxml.children(sd, "row")) {
+            int rn = r.hasAttribute("r") ? (int) Ooxml.fattr(r, "r", 0) : autoRow + 1;
+            autoRow = rn;
+            rowNo.add(rn);
             List<Cell> cells = new ArrayList<>();
             int idx = 0;
             for (Element c : Ooxml.children(r, "c")) {
@@ -145,6 +158,7 @@ public final class XlsxToPdf {
                     for (int c = g[0]; c <= g[1]; c++) {
                         float w = colW.containsKey(c) ? colW.get(c) : defCol;
                         m.rect(cx.get(c), y, w, h, 0, 0xFFD0D0D0, 0.4f);
+                        m.hit(cellId(sheetIdx, rowNo.get(ri), c), cx.get(c), y, w, h, fs);
                     }
                     for (Cell ce : rows.get(ri)) {
                         if (ce.col < g[0] || ce.col > g[1] || ce.text.isEmpty()) continue;

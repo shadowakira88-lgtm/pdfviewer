@@ -23,10 +23,14 @@ class ZoomRecyclerView @JvmOverloads constructor(
 
     var scale = 1f
         private set
-    private var posX = 0f
+    var posX = 0f
+        private set
     var maxScale = 5f
     var onSettled: ((Float) -> Unit)? = null
-    var onTap: (() -> Unit)? = null
+    /** Ketikan tunggal; (x, y) dalam koordinat paparan ini. */
+    var onTap: ((Float, Float) -> Unit)? = null
+    /** Dipanggil bila zoom/anjakan melintang berubah (untuk menyelaraskan tindihan suntingan). */
+    var onTransform: (() -> Unit)? = null
 
     /** Padding bawah asas (inset bar navigasi); jarak tambahan dikira mengikut zoom. */
     var basePadBottom = 0
@@ -54,6 +58,7 @@ class ZoomRecyclerView @JvmOverloads constructor(
             if (hScroller.computeScrollOffset()) {
                 posX = hScroller.currX.toFloat()
                 invalidate()
+                onTransform?.invoke()
                 postOnAnimation(this)
             }
         }
@@ -93,7 +98,7 @@ class ZoomRecyclerView @JvmOverloads constructor(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                onTap?.invoke()
+                onTap?.invoke(e.x, e.y)
                 return true
             }
 
@@ -139,6 +144,7 @@ class ZoomRecyclerView @JvmOverloads constructor(
         clampPos()
         updatePad()
         invalidate()
+        onTransform?.invoke()
     }
 
     private fun animateZoom(target: Float, fx: Float, fy: Float) {
@@ -167,6 +173,7 @@ class ZoomRecyclerView @JvmOverloads constructor(
         posX = 0f
         updatePad()
         invalidate()
+        onTransform?.invoke()
     }
 
     private fun scheduleSettled() {
@@ -223,6 +230,7 @@ class ZoomRecyclerView @JvmOverloads constructor(
             posX += ev.x - lastX
             clampPos()
             invalidate()
+            onTransform?.invoke()
         }
         lastX = ev.x
         val t = scaled(ev)

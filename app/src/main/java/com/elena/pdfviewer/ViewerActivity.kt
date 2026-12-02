@@ -3,6 +3,7 @@ package com.elena.pdfviewer
 import android.content.Intent
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.os.Bundle
@@ -20,7 +21,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.color.MaterialColors
+import com.elena.pdfviewer.conv.DocxEditor
 import com.elena.pdfviewer.conv.DocxToPdf
+import com.elena.pdfviewer.conv.XlsxEditor
 import com.elena.pdfviewer.conv.PptxToPdf
 import com.elena.pdfviewer.conv.TextToPdf
 import com.elena.pdfviewer.conv.XlsxToPdf
@@ -61,6 +64,30 @@ class ViewerActivity : AppCompatActivity() {
     private var kind = "pdf"
     private var barsVisible = false
 
+    // Suntingan terus (Word/Excel)
+    private var inline: InlineEditor? = null
+    private var editing = false
+    private var curHits: List<AndroidSink.Hit> = emptyList()
+    private var curSizes: List<FloatArray> = emptyList()
+    @Volatile private var pendingConv: Converted? = null
+    private var curFile: File? = null
+    private var docVersion = 0
+    private var reloading = false
+    private var reloadAgain = false
+    private var insTop = 0
+    private var insBottom = 0
+    private var insIme = 0
+    private val dp12 get() = (12 * resources.displayMetrics.density).toInt()
+
+    private class Converted(val file: File, val hits: List<AndroidSink.Hit>, val sizes: List<FloatArray>)
+
+    private val backCb = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val ie = inline
+            if (ie != null && ie.isEditing) ie.close(true) else confirmExit()
+        }
+    }
+
     private val editLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
             if (r.resultCode == RESULT_OK) {
@@ -92,7 +119,8 @@ class ViewerActivity : AppCompatActivity() {
         toolbar = findViewById(R.id.toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        toolbar.setNavigationOnClickListener { finish() }
+        toolbar.setNavigationOnClickListener { if (editing) onBackPressedDispatcher.onBackPressed() else finish() }
+        onBackPressedDispatcher.addCallback(this, backCb)
         toolbar.setBackgroundColor(
             (MaterialColors.getColor(toolbar, com.google.android.material.R.attr.colorSurface) and 0x00FFFFFF) or 0xF2000000.toInt()
         )
@@ -112,7 +140,11 @@ class ViewerActivity : AppCompatActivity() {
             toolbar.setPadding(0, sb.top, 0, 0)
             toolbar.layoutParams.height = barH + sb.top
             toolbar.requestLayout()
-            rv.basePadBottom = sb.bottom
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            insTop = barH + sb.top
+            insBottom = sb.bottom
+            insIme = ime.bottom
+            applyEditInsets()
             (pageLabel.layoutParams as FrameLayout.LayoutParams).bottomMargin = labelMargin + sb.bottom
             pageLabel.requestLayout()
             insets
@@ -132,12 +164,18 @@ class ViewerActivity : AppCompatActivity() {
         rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 updateLabel()
+                inline?.position()
             }
         })
 
-        rv.onTap = { setBars(!barsVisible) }
+        rv.onTap = { x, y ->
+            val ie = inline
+            if (editing && ie != null) ie.handleTap(x, y) else setBars(!barsVisible)
+        }
+        rv.onTransform = { inline?.position() }
         rv.onSettled = { z ->
             adapter?.let { it.renderScale = z; it.notifyDataSetChanged() }
+            inline?.refreshed()
         }
         pageLabel.setOnClickListener { showGoto() }
 
@@ -205,18 +243,26 @@ class ViewerActivity : AppCompatActivity() {
     /** Fail Office ditukar kepada PDF sementara supaya boleh dipaparkan seperti dokumen. */
     private fun convertOffice(uri: Uri): File {
         val data = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("No data")
-        val sink = AndroidSink(this)
-        try {
+        val c = convertTo("office.pdf", false) { sink ->
             when (kind) {
                 "txt" -> TextToPdf.convert(decodeText(data), sink)
                 "docx" -> DocxToPdf.convert(data, sink)
                 "xlsx" -> XlsxToPdf.convert(data, sink)
                 else -> PptxToPdf.convert(data, sink)
             }
+        }
+        pendingConv = c
+        return c.file
+    }
+
+    private fun convertTo(name: String, cacheImages: Boolean, build: (AndroidSink) -> Unit): Converted {
+        val sink = AndroidSink(this, cacheImages)
+        try {
+            build(sink)
             sink.finish()
-            val f = File(cacheDir, "office.pdf")
+            val f = File(cacheDir, name)
             f.outputStream().use { sink.doc.writeTo(it) }
-            return f
+            return Converted(f, ArrayList(sink.hits), ArrayList(sink.pageSizes))
         } finally {
             sink.doc.close()
         }
@@ -263,6 +309,7 @@ class ViewerActivity : AppCompatActivity() {
         progress.visibility = View.GONE
         pfd = doc.pfd
         pageCount = doc.ratios.size
+        pendingConv?.let { curHits = it.hits; curSizes = it.sizes; curFile = it.file }
         rv.resetZoom()
 
         val name = queryName(uri)
@@ -366,8 +413,12 @@ class ViewerActivity : AppCompatActivity() {
     // ---------- Menu ----------
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.viewer, menu)
-        menu.findItem(R.id.action_night).isChecked = night
+        if (editing) {
+            menuInflater.inflate(R.menu.viewer_edit, menu)
+        } else {
+            menuInflater.inflate(R.menu.viewer, menu)
+            menu.findItem(R.id.action_night).isChecked = night
+        }
         return true
     }
 
@@ -377,6 +428,7 @@ class ViewerActivity : AppCompatActivity() {
                 if (adapter != null) {
                     when (kind) {
                         "pptx" -> Toast.makeText(this, "Editing PowerPoint files is not supported yet", Toast.LENGTH_LONG).show()
+                        "docx", "xlsx" -> startInlineEdit()
                         else -> {
                             val i = Intent(this, if (kind == "pdf") EditorActivity::class.java else OfficeEditActivity::class.java)
                             i.data = Uri.parse(uriKey)
@@ -399,6 +451,10 @@ class ViewerActivity : AppCompatActivity() {
                 }
                 true
             }
+            R.id.action_save -> {
+                askSave()
+                true
+            }
             R.id.action_goto -> {
                 showGoto()
                 true
@@ -417,6 +473,205 @@ class ViewerActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- Suntingan terus ----------
+
+    private fun applyEditInsets() {
+        val bottom = maxOf(insBottom, insIme)
+        rv.basePadBottom = bottom + if (editing) dp12 * 5 else 0
+        inline?.setInsets(insTop, bottom)
+    }
+
+    private fun startInlineEdit() {
+        if (editing) return
+        progress.visibility = View.VISIBLE
+        lifecycleScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(Uri.parse(uriKey))?.use { it.readBytes() }
+                        ?: throw IOException("No data")
+                }
+                val docx = if (kind == "docx") withContext(Dispatchers.IO) { DocxEditor(data) } else null
+                val xlsx = if (kind == "xlsx") withContext(Dispatchers.IO) { XlsxEditor(data) } else null
+                progress.visibility = View.GONE
+                AndroidSink.clearImageCache()
+                val ie = InlineEditor(this@ViewerActivity, root, rv, llm, kind == "docx", docx, xlsx) { scheduleReload() }
+                ie.hits = curHits
+                ie.sizes = curSizes
+                inline = ie
+                editing = true
+                backCb.isEnabled = true
+                setBars(true)
+                supportActionBar?.subtitle = if (kind == "docx") "Tap any text to edit" else "Tap a cell to edit"
+                invalidateOptionsMenu()
+                applyEditInsets()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                progress.visibility = View.GONE
+                Toast.makeText(this@ViewerActivity, "Could not open the editor: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun confirmExit() {
+        val ie = inline
+        if (ie == null || !ie.dirty) {
+            exitEdit(false)
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Discard changes?")
+            .setMessage("Your edits have not been saved.")
+            .setPositiveButton("Discard") { _, _ -> exitEdit(true) }
+            .setNegativeButton("Keep editing", null)
+            .show()
+    }
+
+    private fun exitEdit(discarded: Boolean) {
+        inline?.destroy()
+        inline = null
+        editing = false
+        backCb.isEnabled = false
+        supportActionBar?.subtitle = null
+        invalidateOptionsMenu()
+        AndroidSink.clearImageCache()
+        applyEditInsets()
+        if (discarded) recreate()
+    }
+
+    /** Tukar semula dokumen yang telah disunting dan gantikan paparan (kedudukan skrol dikekalkan). */
+    private fun scheduleReload() {
+        val ie = inline ?: return
+        if (reloading) {
+            reloadAgain = true
+            return
+        }
+        val snap: Pair<ByteArray?, ByteArray?> = try {
+            if (kind == "docx") Pair(ie.docx!!.snapshotXml(), null) else Pair(null, ie.xlsx!!.save())
+        } catch (e: Throwable) {
+            Toast.makeText(this, "Could not refresh the view: ${e.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        val xml = snap.first
+        val xbytes = snap.second
+        reloading = true
+        progress.visibility = View.VISIBLE
+        val ver = ++docVersion
+        lifecycleScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    val conv = convertTo("office_$ver.pdf", true) { sink ->
+                        if (xml != null) DocxToPdf.convert(ie.docx!!.parts(), xml, sink)
+                        else XlsxToPdf.convert(xbytes!!, sink)
+                    }
+                    val p = ParcelFileDescriptor.open(conv.file, ParcelFileDescriptor.MODE_READ_ONLY)
+                    val r = PdfRenderer(p)
+                    val ratios = FloatArray(r.pageCount)
+                    for (i in ratios.indices) r.openPage(i).use { ratios[i] = it.height.toFloat() / it.width.toFloat() }
+                    conv to Doc(p, r, ratios)
+                }
+                swapDoc(res.first, res.second)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Toast.makeText(this@ViewerActivity, "Could not refresh the view: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                reloading = false
+                progress.visibility = View.GONE
+                if (reloadAgain) {
+                    reloadAgain = false
+                    scheduleReload()
+                }
+            }
+        }
+    }
+
+    private fun swapDoc(conv: Converted, doc: Doc) {
+        val old = adapter
+        val oldPfd = pfd
+        val oldFile = curFile
+        val pos = llm.findFirstVisibleItemPosition().coerceAtLeast(0)
+        val off = llm.findViewByPosition(pos)?.top ?: 0
+        pageCount = doc.ratios.size
+        val ad = PageAdapter(doc.renderer, doc.ratios, lifecycleScope)
+        ad.pageWidth = rv.width
+        ad.night = night
+        ad.renderScale = rv.scale
+        adapter = ad
+        pfd = doc.pfd
+        curFile = conv.file
+        curHits = conv.hits
+        curSizes = conv.sizes
+        rv.adapter = ad
+        llm.scrollToPositionWithOffset(pos.coerceAtMost((pageCount - 1).coerceAtLeast(0)), off)
+        inline?.let {
+            it.hits = conv.hits
+            it.sizes = conv.sizes
+            it.refreshed()
+        }
+        old?.close()
+        try {
+            oldPfd?.close()
+        } catch (_: Exception) {
+        }
+        oldFile?.delete()
+        updateLabel()
+    }
+
+    private fun askSave() {
+        inline?.close(true)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Save")
+            .setItems(arrayOf("Replace original", "Save a copy")) { _, w -> doSave(w == 0) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun doSave(replace: Boolean) {
+        val ie = inline ?: return
+        progress.visibility = View.VISIBLE
+        val uri = Uri.parse(uriKey)
+        val base = queryName(uri).replace(Regex("\\.[A-Za-z0-9]{2,5}$"), "")
+        val ext = kind
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val bytes = if (kind == "xlsx") ie.xlsx!!.save() else ie.docx!!.save()
+                    var replaced = false
+                    if (replace) {
+                        try {
+                            contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); replaced = true }
+                        } catch (_: Exception) {
+                            replaced = false
+                        }
+                    }
+                    if (replaced) null else OutputSaver.save(this@ViewerActivity, "${base}_edited.$ext", bytes)
+                }
+                progress.visibility = View.GONE
+                if (result == null) {
+                    Toast.makeText(this@ViewerActivity, "Saved", Toast.LENGTH_SHORT).show()
+                    exitEdit(true)
+                } else {
+                    Toast.makeText(
+                        this@ViewerActivity,
+                        (if (replace) "Could not replace the original. " else "") + "Saved a copy to ${result.displayPath}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    val i = Intent(this@ViewerActivity, ViewerActivity::class.java)
+                    i.data = result.uri
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(i)
+                    finish()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                progress.visibility = View.GONE
+                Toast.makeText(this@ViewerActivity, "Could not save: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     // ---------- Kitar hayat ----------
 
     override fun onStop() {
@@ -426,6 +681,8 @@ class ViewerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        inline?.destroy()
+        AndroidSink.clearImageCache()
         adapter?.close()
         try {
             pfd?.close()

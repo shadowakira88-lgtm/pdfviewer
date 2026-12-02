@@ -24,7 +24,28 @@ public final class DocxToPdf {
 
     public static void convert(byte[] docx, PageSink sink) throws Exception {
         DocxToPdf d = new DocxToPdf(sink);
-        d.run(docx);
+        d.run(Ooxml.unzip(docx));
+    }
+
+    /** Tukar dengan bahagian zip sedia ada + document.xml yang telah disunting (tanpa zip semula). */
+    public static void convert(Map<String, byte[]> parts, byte[] documentXml, PageSink sink) throws Exception {
+        Map<String, byte[]> f = new HashMap<>(parts);
+        f.put("word/document.xml", documentXml);
+        new DocxToPdf(sink).run(f);
+    }
+
+    /** Indeks perenggan: mesti sepadan dengan DocxEditor.collect. */
+    private final Map<Element, Long> ids = new java.util.IdentityHashMap<>();
+    private long idCounter;
+
+    private void indexParas(Element parent) {
+        if (parent == null) return;
+        for (Element e : Ooxml.children(parent, null)) {
+            String t = e.getTagName();
+            if (t.equals("w:p")) ids.put(e, idCounter++);
+            else if (t.equals("w:body") || t.equals("w:tbl") || t.equals("w:tr") || t.equals("w:tc")
+                    || t.equals("w:sdt") || t.equals("w:sdtContent")) indexParas(e);
+        }
     }
 
     private static final class PProps {
@@ -33,14 +54,15 @@ public final class DocxToPdf {
     }
 
     private static final class Block {
-        TextFlow flow; float x, before, after;
+        TextFlow flow; float x, before, after, size = 11; long id = -1;
     }
 
-    private void run(byte[] docx) throws Exception {
-        files = Ooxml.unzip(docx);
+    private void run(Map<String, byte[]> parts) throws Exception {
+        files = parts;
         Element doc = Ooxml.root(files, "word/document.xml");
         if (doc == null) throw new Exception("Not a valid Word file");
         rels = Ooxml.rels(files, "word/document.xml");
+        indexParas(Ooxml.child(doc, "w:body"));
         loadStyles();
         loadNumbering();
         Element body = Ooxml.child(doc, "w:body");
@@ -274,6 +296,9 @@ public final class DocxToPdf {
         }
         collect(p, base, runs, areaW - pp.left);
         Block b = new Block();
+        Long bid = ids.get(p);
+        b.id = bid == null ? -1 : bid;
+        b.size = base.size;
         b.x = pp.left;
         b.before = pp.before;
         b.after = pp.after;
@@ -358,6 +383,7 @@ public final class DocxToPdf {
             float h = f.lineHeight(i);
             if (y + h > ph - mb && y > mt + 0.1f) { open = false; ensurePage(); }
             f.drawLine(m, i, ml + b.x, y);
+            if (b.id >= 0) m.hit(b.id, ml + b.x, y, pw - ml - mr - b.x, h, b.size);
             y += h;
             if (f.pageBreakAfter(i)) { open = false; ensurePage(); }
         }
@@ -447,6 +473,7 @@ public final class DocxToPdf {
                     cy += b.before;
                     for (int k = 0; k < b.flow.lineCount(); k++) {
                         b.flow.drawLine(m, k, cx + pad + b.x, cy);
+                        if (b.id >= 0) m.hit(b.id, cx + pad + b.x, cy, Math.max(10f, cw - 2 * pad - b.x), b.flow.lineHeight(k), b.size);
                         cy += b.flow.lineHeight(k);
                     }
                     cy += b.after;

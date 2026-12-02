@@ -9,7 +9,17 @@ import android.graphics.pdf.PdfDocument
 import com.elena.pdfviewer.conv.PageSink
 
 /** Sasaran lukisan penukar Office pada Android: PdfDocument. */
-class AndroidSink(private val ctx: Context) : PageSink {
+class AndroidSink(private val ctx: Context, private val cacheImages: Boolean = false) : PageSink {
+    /** Kawasan boleh diketuk (pt) bagi suntingan terus. */
+    class Hit(val page: Int, val id: Long, val x: Float, val y: Float, val w: Float, val h: Float, val size: Float)
+
+    val hits = ArrayList<Hit>()
+    val pageSizes = ArrayList<FloatArray>()
+
+    override fun hit(id: Long, x: Float, y: Float, w: Float, h: Float, size: Float) {
+        if (n > 0) hits.add(Hit(n - 1, id, x, y, w, h, size))
+    }
+
     val doc = PdfDocument()
     private var page: PdfDocument.Page? = null
     private var canvas: Canvas? = null
@@ -30,6 +40,7 @@ class AndroidSink(private val ctx: Context) : PageSink {
     override fun newPage(w: Float, h: Float) {
         finish()
         n++
+        pageSizes.add(floatArrayOf(w.toInt().coerceAtLeast(1).toFloat(), h.toInt().coerceAtLeast(1).toFloat()))
         pageW = w
         val info = PdfDocument.PageInfo.Builder(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1), n).create()
         page = doc.startPage(info)
@@ -104,10 +115,15 @@ class AndroidSink(private val ctx: Context) : PageSink {
             var sample = 1
             // 2x daripada saiz sasaran sudah memadai untuk PDF
             while (o.outWidth / (sample * 2) > w * 3 && o.outWidth / (sample * 2) > 400) sample *= 2
-            val bmp = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
-                ?: return
+            val key = System.identityHashCode(data) * 31 + sample
+            var bmp = if (cacheImages) imgCache.get(key) else null
+            if (bmp == null) {
+                bmp = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                    ?: return
+                if (cacheImages) imgCache.put(key, bmp)
+            }
             c.drawBitmap(bmp, null, RectF(x, y, x + w, y + h), bmpPaint)
-            bmp.recycle()
+            if (!cacheImages) bmp.recycle()
         } catch (_: Throwable) {
         }
     }
@@ -126,5 +142,16 @@ class AndroidSink(private val ctx: Context) : PageSink {
 
     override fun unclip() {
         canvas?.restore()
+    }
+
+    companion object {
+        /** Cache imej yang sudah dinyahkod: tukar semula selepas setiap suntingan jadi pantas. */
+        private val imgCache = object : android.util.LruCache<Int, android.graphics.Bitmap>(
+            (Runtime.getRuntime().maxMemory() / 8).toInt()
+        ) {
+            override fun sizeOf(key: Int, value: android.graphics.Bitmap): Int = value.byteCount
+        }
+
+        fun clearImageCache() = imgCache.evictAll()
     }
 }

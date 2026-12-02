@@ -9,6 +9,7 @@
     <string name="menu_goto">Go to page</string>
     <string name="menu_night">Night mode</string>
     <string name="menu_edit">Edit</string>
+    <string name="menu_save">Save</string>
     <string name="goto_title">Go to page</string>
     <string name="goto_hint">1 to %1$d</string>
     <string name="ok">OK</string>
