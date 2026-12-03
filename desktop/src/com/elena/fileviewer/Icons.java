@@ -170,6 +170,17 @@ final class Icons {
                 g.setColor(BLUE); g.fill(a);
                 break;
             }
+            case "rotl": case "rotr": {
+                boolean r = n.equals("rotr");
+                g.translate(r ? 32 : 0, 0); g.scale(r ? -1 : 1, 1);
+                g.setColor(Color.WHITE); stroke(g, DARK, 1.6f);
+                g.fill(new Rectangle2D.Float(9, 14, 14, 15)); g.draw(new Rectangle2D.Float(9, 14, 14, 15));
+                stroke(g, BLUE, 2.6f);
+                g.draw(new Arc2D.Float(4, 2, 24, 18, 30, 150, Arc2D.OPEN));
+                Path2D a = new Path2D.Float(); a.moveTo(3, 6); a.lineTo(12, 5); a.lineTo(8, 14); a.closePath();
+                g.setColor(BLUE); g.fill(a);
+                break;
+            }
             case "night": {
                 g.setColor(new Color(0x3F51B5));
                 Area m = new Area(new Ellipse2D.Float(5, 4, 23, 23));

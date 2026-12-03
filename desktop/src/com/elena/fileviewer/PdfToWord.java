@@ -307,8 +307,11 @@ public final class PdfToWord {
 
     // ------------------------------------------------------------------ perenggan
 
-    static String fontOf(TextRun r) {
-        String n = r.fontName == null ? "" : r.fontName;
+    static String fontOf(TextRun r) { return cleanFont(r.fontName, r.family); }
+
+    /** Nama fon PDF mentah -> nama keluarga fon biasa (Arial, Calibri, Times New Roman ...). */
+    static String cleanFont(String raw, int family) {
+        String n = raw == null ? "" : raw;
         int plus = n.indexOf('+');
         if (plus >= 0 && plus <= 7) n = n.substring(plus + 1);
         int cut = n.length();
@@ -317,7 +320,7 @@ public final class PdfToWord {
         n = n.replaceAll("(PS)?MT$", "").replaceAll("PS$", "");
         n = n.replaceAll("([a-z])([A-Z])", "$1 $2").replaceAll("([A-Za-z])(\\d)", "$1 $2").trim();
         String l = n.toLowerCase();
-        if (l.isEmpty()) return r.family == 2 ? "Courier New" : r.family == 1 ? "Times New Roman" : "Arial";
+        if (l.isEmpty()) return family == 2 ? "Courier New" : family == 1 ? "Times New Roman" : "Arial";
         if (l.equals("carlito")) return "Calibri";
         if (l.equals("caladea")) return "Cambria";
         if (l.equals("liberation sans") || l.equals("arimo") || l.equals("helvetica") || l.equals("helvetica neue")) return "Arial";

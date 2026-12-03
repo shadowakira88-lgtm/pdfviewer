@@ -17,8 +17,19 @@ public final class Items {
 
     public static abstract class Item {
         public int page;
+        /** Putaran (darjah, ikut jam) mengelilingi pusat sempadan. Tidak digunakan oleh garis/conteng (dibakar ke titik). */
+        public float rot;
 
         protected Item(int page) { this.page = page; }
+
+        /** Titik (x,y) dalam bingkai tempatan item (tanpa putaran). */
+        public float[] unrot(float x, float y) {
+            if (rot == 0f) return new float[]{x, y};
+            RectF b = bounds();
+            return rotPoint(x, y, b.centerX(), b.centerY(), -rot);
+        }
+
+        public boolean supportsRotation() { return true; }
 
         public abstract RectF bounds();
 
@@ -27,6 +38,13 @@ public final class Items {
         public abstract void move(float dx, float dy);
 
         public abstract Item copy();
+    }
+
+    /** Putar (x,y) mengelilingi (cx,cy) sebanyak deg darjah ikut jam (paksi y ke bawah). */
+    public static float[] rotPoint(float x, float y, float cx, float cy, float deg) {
+        double a = Math.toRadians(deg), c = Math.cos(a), s = Math.sin(a);
+        float dx = x - cx, dy = y - cy;
+        return new float[]{(float) (cx + dx * c - dy * s), (float) (cy + dx * s + dy * c)};
     }
 
     static void remap(PointF p, RectF old, RectF nw) {
@@ -45,22 +63,26 @@ public final class Items {
         public RectF cover;
         /** Jarak antara baris (0 = lalai 1.2 x saiz). */
         public float leading;
+        /** Lebar kotak teks (0 = tiada lilitan, lebar ikut teks). Teks disusun semula dalam kotak ini. */
+        public float boxW;
+        /** Nama fon PDF asal (untuk memadankan fon sebenar pada komputer ini); kosong = fon dibundel mengikut family. */
+        public String fontName = "";
         // keadaan asal (untuk teks yang diambil daripada PDF): jika tidak berubah, tidak perlu ditulis semula
         String origText;
-        float origX, origY, origSize, origLeading;
+        float origX, origY, origSize, origLeading, origBoxW;
         boolean origBold, origItalic;
         int origFamily;
 
         /** Tandakan keadaan semasa sebagai asal. */
         public void markOriginal() {
-            origText = text; origX = x; origY = y; origSize = size; origLeading = leading;
+            origText = text; origX = x; origY = y; origSize = size; origLeading = leading; origBoxW = boxW;
             origBold = bold; origItalic = italic; origFamily = family;
         }
 
         /** Teks PDF asal yang belum diubah apa-apa. */
         public boolean untouched() {
             return cover != null && origText != null && text.equals(origText) && x == origX && y == origY && size == origSize
-                    && leading == origLeading && bold == origBold && italic == origItalic && family == origFamily;
+                    && leading == origLeading && boxW == origBoxW && rot == 0f && bold == origBold && italic == origItalic && family == origFamily;
         }
 
         public TextItem(int page, float x, float y, String text, float size, int color, boolean bold, boolean italic,
@@ -74,16 +96,49 @@ public final class Items {
 
         public float baseline(int i) { return y + size * 0.95f + i * lineHeight(); }
 
-        public String[] lines() { return text.split("\n", -1); }
+        public float measure(String l) { return Fonts.measure(l, fontName, family, bold, italic, size); }
+
+        /** Baris yang dipaparkan: jika boxW > 0 teks dililit mengikut lebar kotak. */
+        public String[] lines() {
+            String[] paras = text.split("\n", -1);
+            if (boxW <= 0f) return paras;
+            List<String> out = new ArrayList<>();
+            for (String p : paras) wrap(p, out);
+            return out.toArray(new String[0]);
+        }
+
+        private void wrap(String p, List<String> out) {
+            if (p.isEmpty() || measure(p) <= boxW) { out.add(p); return; }
+            String[] words = p.split(" ", -1);
+            StringBuilder cur = new StringBuilder();
+            for (String w : words) {
+                String trial = cur.length() == 0 ? w : cur + " " + w;
+                if (cur.length() > 0 && measure(trial) > boxW) { out.add(cur.toString()); cur.setLength(0); trial = w; }
+                if (measure(trial) > boxW && trial.length() > 1) {
+                    // perkataan terlalu panjang: pecahkan mengikut huruf
+                    StringBuilder piece = new StringBuilder();
+                    for (int i = 0; i < trial.length(); i++) {
+                        if (piece.length() > 0 && measure(piece.toString() + trial.charAt(i)) > boxW) { out.add(piece.toString()); piece.setLength(0); }
+                        piece.append(trial.charAt(i));
+                    }
+                    cur.setLength(0);
+                    cur.append(piece);
+                } else {
+                    cur.setLength(0);
+                    cur.append(trial);
+                }
+            }
+            out.add(cur.toString());
+        }
 
         public float textWidth() {
             float w = 0;
-            for (String l : lines()) w = Math.max(w, Fonts.measure(l, family, bold, italic, size));
+            for (String l : lines()) w = Math.max(w, measure(l));
             return w;
         }
 
         @Override public RectF bounds() {
-            float w = Math.max(textWidth(), size * 0.6f);
+            float w = boxW > 0f ? boxW : Math.max(textWidth(), size * 0.6f);
             return new RectF(x, y, x + w, y + lines().length * lineHeight());
         }
 
@@ -91,16 +146,23 @@ public final class Items {
             RectF old = bounds();
             float k = old.height() < 0.01f ? 1f : r.height() / old.height();
             size = Math.max(4f, Math.min(300f, size * k));
+            if (boxW > 0f) boxW = Math.max(size, boxW * (old.width() < 0.01f ? 1f : r.width() / old.width()));
             x = r.left;
             y = r.top;
+        }
+
+        /** Ubah lebar kotak sahaja (saiz huruf tetap). */
+        public void resizeBox(float left, float right) {
+            x = left;
+            boxW = Math.max(size * 1.5f, right - left);
         }
 
         @Override public void move(float dx, float dy) { x += dx; y += dy; }
 
         @Override public Item copy() {
             TextItem c = new TextItem(page, x, y, text, size, color, bold, italic, family, cover == null ? null : new RectF(cover), coverColor);
-            c.leading = leading;
-            c.origText = origText; c.origX = origX; c.origY = origY; c.origSize = origSize; c.origLeading = origLeading;
+            c.leading = leading; c.boxW = boxW; c.fontName = fontName; c.rot = rot;
+            c.origText = origText; c.origX = origX; c.origY = origY; c.origSize = origSize; c.origLeading = origLeading; c.origBoxW = origBoxW;
             c.origBold = origBold; c.origItalic = origItalic; c.origFamily = origFamily;
             return c;
         }
@@ -123,7 +185,7 @@ public final class Items {
         /** Imej asal yang belum diubah: tidak perlu ditulis semula ke PDF. */
         public boolean untouched() {
             if (cover == null) return false;
-            return !hidden && !replaced && Math.abs(cover.left - rect.left) < 0.01f && Math.abs(cover.top - rect.top) < 0.01f
+            return !hidden && !replaced && rot == 0f && Math.abs(cover.left - rect.left) < 0.01f && Math.abs(cover.top - rect.top) < 0.01f
                     && Math.abs(cover.right - rect.right) < 0.01f && Math.abs(cover.bottom - rect.bottom) < 0.01f;
         }
 
@@ -136,6 +198,7 @@ public final class Items {
         @Override public Item copy() {
             ImageItem c = new ImageItem(page, new RectF(rect), image, cover == null ? null : new RectF(cover), coverColor, photo);
             c.hidden = hidden;
+            c.rot = rot;
             c.replaced = replaced;
             c.isGroup = isGroup;
             return c;
@@ -165,8 +228,12 @@ public final class Items {
 
         @Override public void move(float dx, float dy) { p1.offset(dx, dy); p2.offset(dx, dy); }
 
+        @Override public boolean supportsRotation() { return true; }
+
         @Override public Item copy() {
-            return new ShapeItem(page, kind, new PointF(p1.x, p1.y), new PointF(p2.x, p2.y), color, width, fill);
+            ShapeItem c = new ShapeItem(page, kind, new PointF(p1.x, p1.y), new PointF(p2.x, p2.y), color, width, fill);
+            c.rot = rot;
+            return c;
         }
 
         /** Dua titik hujung kepala anak panah. */
@@ -222,6 +289,8 @@ public final class Items {
             this.rect = rect; this.rows = rows; this.cols = cols; this.cells = cells; this.size = size;
             this.lineColor = lineColor; this.textColor = textColor; this.family = family;
         }
+
+        @Override public boolean supportsRotation() { return false; }
 
         @Override public RectF bounds() { return new RectF(rect); }
 

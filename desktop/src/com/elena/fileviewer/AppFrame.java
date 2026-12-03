@@ -89,6 +89,7 @@ public final class AppFrame extends JFrame {
         view.setNight(Prefs.night());
         nightBtn.setSelected(Prefs.night());
         setAdvanced(Prefs.advanced());
+        Fonts.prewarm();
         rebuildRecents();
         updateUi();
     }
@@ -221,23 +222,23 @@ public final class AppFrame extends JFrame {
         colorBtn.setToolTipText("Colour");
         colorBtn.addActionListener(e -> {
             Color c = JColorChooser.showDialog(this, "Choose colour", new Color(editor.color));
-            if (c != null) { editor.color = Geom.rgb(c.getRed(), c.getGreen(), c.getBlue()); colorBtn.setBackground(c); editor.applyStyle(); }
+            if (c != null) { editor.color = Geom.rgb(c.getRed(), c.getGreen(), c.getBlue()); colorBtn.setBackground(c); editor.applyStyle(EditorLayer.S_COLOR); }
         });
         sizeSpin.setPreferredSize(new Dimension(58, 26));
         sizeSpin.setToolTipText("Font size");
-        sizeSpin.addChangeListener(e -> { if (!syncing) { editor.fontSize = ((Number) sizeSpin.getValue()).floatValue(); editor.applyStyle(); } });
+        sizeSpin.addChangeListener(e -> { if (!syncing) { editor.fontSize = ((Number) sizeSpin.getValue()).floatValue(); editor.applyStyle(EditorLayer.S_SIZE); } });
         fontBox.setPreferredSize(new Dimension(76, 26));
         fontBox.setToolTipText("Font");
-        fontBox.addActionListener(e -> { if (!syncing) { editor.family = fontBox.getSelectedIndex(); editor.applyStyle(); } });
+        fontBox.addActionListener(e -> { if (!syncing) { editor.family = fontBox.getSelectedIndex(); editor.fontOverride = true; editor.applyStyle(EditorLayer.S_FONT); } });
         boldBtn.setFocusable(false); italicBtn.setFocusable(false);
         boldBtn.setFont(boldBtn.getFont().deriveFont(Font.BOLD));
         italicBtn.setFont(italicBtn.getFont().deriveFont(Font.ITALIC));
         boldBtn.setMargin(new Insets(2, 8, 2, 8)); italicBtn.setMargin(new Insets(2, 8, 2, 8));
-        boldBtn.addActionListener(e -> { editor.bold = boldBtn.isSelected(); editor.applyStyle(); });
-        italicBtn.addActionListener(e -> { editor.italic = italicBtn.isSelected(); editor.applyStyle(); });
+        boldBtn.addActionListener(e -> { editor.bold = boldBtn.isSelected(); editor.applyStyle(EditorLayer.S_BOLD); });
+        italicBtn.addActionListener(e -> { editor.italic = italicBtn.isSelected(); editor.applyStyle(EditorLayer.S_ITALIC); });
         strokeSpin.setPreferredSize(new Dimension(58, 26));
         strokeSpin.setToolTipText("Line width");
-        strokeSpin.addChangeListener(e -> { if (!syncing) { editor.strokeWidth = ((Number) strokeSpin.getValue()).floatValue(); editor.applyStyle(); } });
+        strokeSpin.addChangeListener(e -> { if (!syncing) { editor.strokeWidth = ((Number) strokeSpin.getValue()).floatValue(); editor.applyStyle(EditorLayer.S_STROKE); } });
         JPanel r1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2)); r1.setOpaque(false);
         r1.add(new JLabel("Colour")); r1.add(colorBtn); r1.add(new JLabel("Size")); r1.add(sizeSpin); r1.add(fontBox);
         JPanel r2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2)); r2.setOpaque(false);
@@ -247,12 +248,15 @@ public final class AppFrame extends JFrame {
         for (JComponent c : new JComponent[]{colorBtn, sizeSpin, fontBox, boldBtn, italicBtn, strokeSpin, del}) edt(c);
         JPanel styleG = Ribbon.group("Style", Ribbon.column(Ribbon.gap(6), r1, r2));
 
+        JPanel arrangeG = Ribbon.group("Arrange",
+                edt(Ribbon.large("Rotate\nLeft", "rotl", e -> editor.rotateSelected(-90f))),
+                edt(Ribbon.large("Rotate\nRight", "rotr", e -> editor.rotateSelected(90f))));
         JPanel pagesG = Ribbon.group("Pages",
                 doc(Ribbon.large("Organize\nPages", "organize", e -> organize())),
                 doc(Ribbon.large("Extract\nPages", "extract", e -> removeExtract(true))),
                 doc(Ribbon.large("Remove\nPages", "delete", e -> removeExtract(false))),
                 doc(Ribbon.large("Split\nPDF", "split", e -> { if (need() && confirmSaved()) ToolDialogs.split(this, current, view.pageCount()); })));
-        return Ribbon.strip(modeG, toolG, styleG, pagesG);
+        return Ribbon.strip(modeG, toolG, styleG, arrangeG, pagesG);
     }
 
     private JComponent buildHelp() {

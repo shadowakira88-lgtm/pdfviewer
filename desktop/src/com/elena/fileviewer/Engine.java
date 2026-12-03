@@ -439,6 +439,23 @@ public final class Engine implements AutoCloseable {
 
         public TextRun first() { return runs.get(0); }
 
+        /** Baris-baris hampir sama panjang = satu perenggan yang dibungkus (boleh disusun semula). */
+        public boolean isWrapped() {
+            if (runs.size() < 2) return false;
+            float max = 0;
+            for (TextRun r : runs) max = Math.max(max, r.rect.width());
+            for (int i = 0; i < runs.size() - 1; i++) if (runs.get(i).rect.width() < 0.8f * max) return false;
+            return true;
+        }
+
+        /** Teks untuk suntingan: perenggan dibungkus digabung dengan ruang, selainnya kekal baris asal. */
+        public String editText() {
+            if (!isWrapped()) return text();
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < runs.size(); i++) { if (i > 0) sb.append(' '); sb.append(runs.get(i).text.trim()); }
+            return sb.toString();
+        }
+
         /** Jarak garis dasar antara baris (median), 0 jika satu baris. */
         public float leading() {
             if (runs.size() < 2) return 0f;
@@ -483,6 +500,24 @@ public final class Engine implements AutoCloseable {
 
     // ---------------------------------------------------------------- Terapkan suntingan
 
+    private static PDFont loadFont(PDDocument d, Map<String, PDFont> cache, String fontName, int family, boolean bold, boolean italic) throws IOException {
+        java.io.File sys = Fonts.systemFile(fontName, bold, italic);
+        if (sys != null) {
+            String k = "sys:" + sys.getPath();
+            PDFont f = cache.get(k);
+            if (f == null) {
+                try {
+                    f = PDType0Font.load(d, sys);
+                    cache.put(k, f);
+                } catch (Throwable ex) {
+                    f = null;
+                }
+            }
+            if (f != null) return f;
+        }
+        return loadFont(d, cache, family, bold, italic);
+    }
+
     private static PDFont loadFont(PDDocument d, Map<String, PDFont> cache, int family, boolean bold, boolean italic) throws IOException {
         String path = Fonts.resourcePath(family, bold, italic);
         PDFont f = cache.get(path);
@@ -515,6 +550,13 @@ public final class Engine implements AutoCloseable {
             float[] u = xf.toUser(pts.get(i).x, pts.get(i).y);
             if (i == 0) cs.moveTo(u[0], u[1]); else cs.lineTo(u[0], u[1]);
         }
+    }
+
+    private static List<PointF> rotPts(List<PointF> pts, RectF b, float rot) {
+        if (rot == 0f) return pts;
+        List<PointF> o = new ArrayList<>();
+        for (PointF p : pts) { float[] q = Items.rotPoint(p.x, p.y, b.centerX(), b.centerY(), rot); o.add(new PointF(q[0], q[1])); }
+        return o;
     }
 
     private static List<PointF> rectPts(RectF r) {
@@ -602,15 +644,21 @@ public final class Engine implements AutoCloseable {
     private static void drawItem(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, Item item) throws IOException {
         if (item instanceof TextItem) {
             TextItem t = (TextItem) item;
-            drawText(d, cs, xf, fonts, t.family, t.bold, t.italic, t.size, t.color, t.x, t.y, t.text, t.lineHeight());
+            RectF tb = t.bounds();
+            drawText(d, cs, xf, fonts, t.fontName, t.family, t.bold, t.italic, t.size, t.color, t.x, t.y, t.lines(), t.lineHeight(), t.rot, tb.centerX(), tb.centerY());
         } else if (item instanceof ImageItem) {
             ImageItem im = (ImageItem) item;
             if (im.hidden) return;
             PDImageXObject img = im.photo ? JPEGFactory.createFromImage(d, toRgb(im.image), 0.88f) : LosslessFactory.createFromImage(d, im.image);
             RectF r = im.rect;
             float w = r.width(), h = r.height();
-            float[] e = xf.toUser(r.left, r.bottom);
-            cs.drawImage(img, new Matrix(xf.ax * w, xf.ay * w, -xf.ay * h, xf.ax * h, e[0], e[1]));
+            float bx = r.left, by = r.bottom;
+            if (im.rot != 0f) { float[] q = Items.rotPoint(bx, by, r.centerX(), r.centerY(), im.rot); bx = q[0]; by = q[1]; }
+            double ang = Math.toRadians(im.rot);
+            float c = (float) Math.cos(ang), s = (float) Math.sin(ang);
+            float[] xa = userVec(xf, c, s), ya = userVec(xf, s, -c);
+            float[] e = xf.toUser(bx, by);
+            cs.drawImage(img, new Matrix(xa[0] * w, xa[1] * w, ya[0] * h, ya[1] * h, e[0], e[1]));
         } else if (item instanceof ShapeItem) {
             drawShape(cs, xf, (ShapeItem) item);
         } else if (item instanceof InkItem) {
@@ -644,18 +692,27 @@ public final class Engine implements AutoCloseable {
         return out;
     }
 
-    private static void drawText(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, int family, boolean bold,
-                                 boolean italic, float size, int color, float x, float y, String text, float lh) throws IOException {
-        if (text.trim().isEmpty()) return;
-        PDFont font = loadFont(d, fonts, family, bold, italic);
-        String[] lines = text.split("\n", -1);
+    /** Vektor arah dalam ruang pengguna PDF bagi vektor paparan (vx,vy). */
+    private static float[] userVec(PageXform xf, float vx, float vy) {
+        float[] a = xf.toUser(0, 0), b = xf.toUser(vx, vy);
+        return new float[]{b[0] - a[0], b[1] - a[1]};
+    }
+
+    private static void drawText(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, String fontName, int family, boolean bold,
+                                 boolean italic, float size, int color, float x, float y, String[] lines, float lh, float rot, float pivX, float pivY) throws IOException {
+        PDFont font = loadFont(d, fonts, fontName, family, bold, italic);
+        double ang = Math.toRadians(rot);
+        float c = (float) Math.cos(ang), s = (float) Math.sin(ang);
+        float[] xa = userVec(xf, c, s), ya = userVec(xf, s, -c);
         for (int i = 0; i < lines.length; i++) {
-            if (lines[i].isEmpty()) continue;
-            float[] u = xf.toUser(x, y + size * 0.95f + i * lh);
+            if (lines[i].trim().isEmpty()) continue;
+            float bx = x, by = y + size * 0.95f + i * lh;
+            if (rot != 0f) { float[] q = Items.rotPoint(bx, by, pivX, pivY, rot); bx = q[0]; by = q[1]; }
+            float[] u = xf.toUser(bx, by);
             cs.beginText();
             cs.setFont(font, size);
             cs.setNonStrokingColor(Geom.red(color), Geom.green(color), Geom.blue(color));
-            cs.setTextMatrix(new Matrix(xf.ax, xf.ay, -xf.ay, xf.ax, u[0], u[1]));
+            cs.setTextMatrix(new Matrix(xa[0], xa[1], ya[0], ya[1], u[0], u[1]));
             cs.showText(safe(font, lines[i]));
             cs.endText();
         }
@@ -671,7 +728,7 @@ public final class Engine implements AutoCloseable {
                 if (!hasFill && !hasStroke) return;
                 if (hasFill) setFill(cs, s.fill);
                 if (hasStroke) setStroke(cs, s.color, s.width);
-                poly(cs, xf, s.kind == ShapeKind.RECT ? rectPts(b) : ellipsePts(b));
+                poly(cs, xf, rotPts(s.kind == ShapeKind.RECT ? rectPts(b) : ellipsePts(b), b, s.rot));
                 cs.closePath();
                 if (hasFill && hasStroke) cs.fillAndStroke(); else if (hasFill) cs.fill(); else cs.stroke();
                 break;
@@ -729,7 +786,7 @@ public final class Engine implements AutoCloseable {
                 poly(cs, xf, rectPts(cell));
                 cs.closePath();
                 cs.clip();
-                drawText(d, cs, xf, fonts, t.family, false, false, t.size, t.textColor, cell.left + 3f, cell.top + (rh - t.size * 1.2f) / 2f, txt, t.size * 1.2f);
+                drawText(d, cs, xf, fonts, "", t.family, false, false, t.size, t.textColor, cell.left + 3f, cell.top + (rh - t.size * 1.2f) / 2f, txt.split("\n", -1), t.size * 1.2f, 0f, 0f, 0f);
                 cs.restoreGraphicsState();
             }
         }
