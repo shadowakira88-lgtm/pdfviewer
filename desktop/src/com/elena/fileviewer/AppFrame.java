@@ -273,6 +273,7 @@ public final class AppFrame extends JFrame {
         ribbon.addTab("HOME", buildHome());
         ribbon.addTab("EDIT", buildEditTab());
         ribbon.addTab("HELP", buildHelp());
+        ribbon.collapse();
 
         scroll.getVerticalScrollBar().setUnitIncrement(24);
         scroll.setBorder(null);

@@ -104,6 +104,9 @@ final class Ribbon extends JPanel {
         if (tabs.size() == 1) { t.setSelected(true); cards.show(body, name); lastSel = t; }
     }
 
+    /** Sembunyikan riben (tiada tab aktif) sehingga pengguna menekan tab. */
+    void collapse() { group.clearSelection(); body.setVisible(false); lastSel = null; revalidate(); }
+
     void select(String name) {
         for (JToggleButton t : tabs) if (t.getText().equals(name)) { t.setSelected(true); body.setVisible(true); cards.show(body, name); lastSel = t; }
     }
