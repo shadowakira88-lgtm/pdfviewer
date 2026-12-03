@@ -215,6 +215,14 @@ public final class Engine implements AutoCloseable {
             else if (fname.contains("times") || (fname.contains("serif") && !fname.contains("sans")) || fname.contains("georgia")
                     || fname.contains("garamond") || fname.contains("palatino") || fname.contains("minion") || fname.contains("cambria")) family = 1;
             else family = 0;
+            // PDF CAD/lukisan kadangkala melaporkan saiz fon salah (matriks teks pelik): semak dengan lebar sebenar
+            float w1 = Fonts.measure(text, family, bold, italic, 1f);
+            float runW = right - left;
+            if (w1 > 0.01f && runW > 1f) {
+                float widthSize = runW / w1;
+                if (size > widthSize * 2f || size < widthSize * 0.5f) size = widthSize;
+            }
+            size = Math.max(2f, Math.min(size, 200f));
             RectF rect = new RectF(left, base - size * 0.95f, Math.max(right, left + 1f), base + size * 0.25f);
             runs.add(new TextRun(rect, text, size, bold, italic, family));
         }
