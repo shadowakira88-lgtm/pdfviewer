@@ -179,10 +179,9 @@ public final class AppFrame extends JFrame {
                 doc(Ribbon.large("Go to\nPage", "goto", e -> goTo())));
         nightBtn.addActionListener(e -> { view.setNight(nightBtn.isSelected()); Prefs.setNight(nightBtn.isSelected()); });
         JPanel createG = Ribbon.group("Create", Ribbon.large("Combine\nPDFs", "combine", e -> merge()));
-        JButton xl = Ribbon.large("To\nExcel", "excel", null), pp = Ribbon.large("To\nPowerPoint", "ppt", null);
-        xl.setEnabled(false); pp.setEnabled(false);
-        xl.setToolTipText("Coming soon"); pp.setToolTipText("Coming soon");
-        JPanel convG = Ribbon.group("Convert", doc(Ribbon.large("To\nWord", "word", e -> convertWord())), xl, pp);
+        JPanel convG = Ribbon.group("Convert", doc(Ribbon.large("To\nWord", "word", e -> convert(ConvertDialog.Kind.WORD))),
+                doc(Ribbon.large("To\nExcel", "excel", e -> convert(ConvertDialog.Kind.EXCEL))),
+                doc(Ribbon.large("To\nPowerPoint", "ppt", e -> convert(ConvertDialog.Kind.POWERPOINT))));
         return Ribbon.strip(viewG, createG, convG);
     }
 
@@ -260,7 +259,7 @@ public final class AppFrame extends JFrame {
         JPanel g = Ribbon.group("Help",
                 Ribbon.large("Check for\nUpdates", "update", e -> checkUpdates(true)),
                 Ribbon.large("About", "info", e -> JOptionPane.showMessageDialog(this,
-                        "File Viewer " + Updater.currentVersion() + "\nPDF viewer, editor, organizer and Word converter for Windows.\n\nFiles you open are never uploaded anywhere.",
+                        "File Viewer " + Updater.currentVersion() + "\nPDF viewer, editor, organizer and Word/Excel/PowerPoint converter for Windows.\n\nFiles you open are never uploaded anywhere.",
                         "About", JOptionPane.INFORMATION_MESSAGE)));
         return Ribbon.strip(g);
     }
@@ -370,9 +369,9 @@ public final class AppFrame extends JFrame {
         }
     }
 
-    private void convertWord() {
+    private void convert(ConvertDialog.Kind kind) {
         if (!need() || !confirmSaved()) return;
-        ConvertDialog.toWord(this, current, view.pageCount());
+        ConvertDialog.run(this, current, view.pageCount(), kind);
     }
 
     private String[][] docInfo() {

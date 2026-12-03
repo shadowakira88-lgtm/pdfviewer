@@ -135,7 +135,7 @@ public final class PdfToWord {
 
     // ------------------------------------------------------------------ pra-proses teks
 
-    private static String mapChars(String s) {
+    static String mapChars(String s) {
         StringBuilder sb = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -159,7 +159,7 @@ public final class PdfToWord {
     }
 
     /** Terjemah teks dan gabungkan penanda senarai (bullet / nombor) dengan teks yang mengikutinya. */
-    private static List<TextRun> prepare(List<TextRun> in, java.util.Map<TextRun, Float> hanging) {
+    static List<TextRun> prepare(List<TextRun> in, java.util.Map<TextRun, Float> hanging) {
         List<TextRun> mapped = new ArrayList<>();
         for (TextRun r : in) {
             String t = mapChars(r.text);
@@ -269,7 +269,7 @@ public final class PdfToWord {
         return a;
     }
 
-    private static int idx(float[] a, float v) {
+    static int idx(float[] a, float v) {
         int i = 0;
         for (int k = 0; k < a.length - 1; k++) if (v >= a[k] - 1f) i = k;
         return Math.min(i, a.length - 2);
@@ -307,7 +307,7 @@ public final class PdfToWord {
 
     // ------------------------------------------------------------------ perenggan
 
-    private static String fontOf(TextRun r) {
+    static String fontOf(TextRun r) {
         String n = r.fontName == null ? "" : r.fontName;
         int plus = n.indexOf('+');
         if (plus >= 0 && plus <= 7) n = n.substring(plus + 1);
@@ -463,7 +463,7 @@ public final class PdfToWord {
 
     private static float textLen(Block b) { return 0f; }
 
-    private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
+    static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
 
     private static String drawing(Docx dx, BufferedImage img, boolean jpeg, float wPt, float hPt) throws IOException {
         String ext = jpeg ? "jpeg" : "png";
@@ -557,7 +557,7 @@ public final class PdfToWord {
         java.nio.file.Files.move(tmp.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
 
-    private static void put(ZipOutputStream z, String name, String content) throws IOException {
+    static void put(ZipOutputStream z, String name, String content) throws IOException {
         z.putNextEntry(new ZipEntry(name));
         z.write(content.getBytes(StandardCharsets.UTF_8));
         z.closeEntry();
