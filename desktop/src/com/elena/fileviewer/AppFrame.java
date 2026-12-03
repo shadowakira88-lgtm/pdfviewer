@@ -113,7 +113,7 @@ public final class AppFrame extends JFrame {
         file.add(new JMenuItem(saveAct));
         file.add(new JMenuItem(saveCopyAct));
         file.addSeparator();
-        file.add(item("Show in folder", 0, e -> { if (current != null) try { Desktop.getDesktop().open(current.getParentFile()); } catch (Exception ex) { ToolDialogs.error(this, "Show in folder", ex); } }));
+        file.add(item("Show in folder", 0, e -> { if (current != null) try { ToolDialogs.reveal(current); } catch (Exception ex) { ToolDialogs.error(this, "Show in folder", ex); } }));
         file.add(item("Close document", KeyEvent.VK_W, e -> closeDoc()));
         file.addSeparator();
         file.add(item("Exit", 0, e -> dispatchEvent(new WindowEvent(this, WindowEvent.WINDOW_CLOSING))));
@@ -620,17 +620,24 @@ public final class AppFrame extends JFrame {
 
             @Override protected void done() {
                 dlg.dispose();
+                File f;
                 try {
-                    File f = get();
-                    if (f.getName().toLowerCase().endsWith(".exe")) {
-                        int r = JOptionPane.showConfirmDialog(AppFrame.this, "Downloaded. Close File Viewer and run the installer now?", "Update", JOptionPane.YES_NO_OPTION);
-                        if (r == JOptionPane.YES_OPTION && confirmDiscard("update")) { Desktop.getDesktop().open(f); System.exit(0); }
-                    } else {
-                        JOptionPane.showMessageDialog(AppFrame.this, "Downloaded to " + f.getAbsolutePath() + "\nExtract it and run the new File Viewer.", "Update", JOptionPane.INFORMATION_MESSAGE);
-                        Desktop.getDesktop().open(f.getParentFile());
-                    }
+                    f = get();
                 } catch (Exception e) {
                     JOptionPane.showMessageDialog(AppFrame.this, "Download failed.\n" + (e.getCause() != null ? e.getCause().getMessage() : e.getMessage()), "Update", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                try {
+                    if (f.getName().toLowerCase().endsWith(".exe")) {
+                        int r = JOptionPane.showConfirmDialog(AppFrame.this, "Downloaded to\n" + f.getAbsolutePath() + "\n\nClose File Viewer and run the installer now?", "Update", JOptionPane.YES_NO_OPTION);
+                        if (r == JOptionPane.YES_OPTION && confirmDiscard("update")) { ToolDialogs.openPath(f); System.exit(0); }
+                    } else {
+                        JOptionPane.showMessageDialog(AppFrame.this, "Downloaded to " + f.getAbsolutePath() + "\nExtract it and run the new File Viewer.", "Update", JOptionPane.INFORMATION_MESSAGE);
+                        ToolDialogs.reveal(f);
+                    }
+                } catch (Exception e) {
+                    try { ToolDialogs.reveal(f); } catch (Exception ignored) {}
+                    JOptionPane.showMessageDialog(AppFrame.this, "The update was downloaded, but it could not be started automatically.\nRun it yourself from:\n" + f.getAbsolutePath(), "Update", JOptionPane.WARNING_MESSAGE);
                 }
             }
         }.execute();

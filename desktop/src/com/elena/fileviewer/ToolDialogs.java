@@ -59,6 +59,24 @@ public final class ToolDialogs {
         }
     }
 
+    /** Buka fail/folder dengan cara yang berfungsi pada Windows (Desktop.open gagal untuk .exe). */
+    public static void openPath(File f) throws java.io.IOException {
+        boolean win = System.getProperty("os.name", "").toLowerCase().contains("win");
+        if (win) {
+            if (f.isDirectory()) new ProcessBuilder("explorer.exe", f.getAbsolutePath()).start();
+            else new ProcessBuilder("cmd", "/c", "start", "\"\"", f.getAbsolutePath()).start();
+        } else {
+            Desktop.getDesktop().open(f);
+        }
+    }
+
+    /** Tunjuk fail di Explorer (terpilih). */
+    public static void reveal(File f) throws java.io.IOException {
+        boolean win = System.getProperty("os.name", "").toLowerCase().contains("win");
+        if (win && f.exists()) new ProcessBuilder("explorer.exe", "/select,", f.getAbsolutePath()).start();
+        else openPath(f.getParentFile() != null ? f.getParentFile() : f);
+    }
+
     public interface IoTask { void run(File out) throws Exception; }
 
     // ------------------------------------------------------------------ Gabung
@@ -156,7 +174,7 @@ public final class ToolDialogs {
             int dot = name.lastIndexOf('.');
             List<File> out = PdfOps.split(src, dir, dot > 0 ? name.substring(0, dot) : name, groups);
             if (JOptionPane.showConfirmDialog(parent, out.size() + " files created in\n" + dir.getAbsolutePath() + "\n\nOpen the folder?", "Split PDF", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
-                try { Desktop.getDesktop().open(dir); } catch (Exception ignored) {}
+                try { openPath(dir); } catch (Exception ignored) {}
             }
         } catch (Exception e) {
             error(parent, "Split PDF", e);
