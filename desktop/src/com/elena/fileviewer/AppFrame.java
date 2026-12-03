@@ -353,25 +353,7 @@ public final class AppFrame extends JFrame {
 
     private void print() {
         if (!need() || !confirmSaved()) return;
-        final File f = current;
-        try {
-            final PDDocument d = Pdf.load(f);
-            final java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
-            job.setPageable(new org.apache.pdfbox.printing.PDFPageable(d));
-            job.setJobName(f.getName());
-            if (!job.printDialog()) { d.close(); return; }
-            status.setText("Printing " + f.getName() + "…");
-            new SwingWorker<Void, Void>() {
-                @Override protected Void doInBackground() throws Exception { try { job.print(); } finally { d.close(); } return null; }
-
-                @Override protected void done() {
-                    try { get(); status.setText("Sent " + f.getName() + " to the printer."); }
-                    catch (Exception e) { status.setText("Ready"); ToolDialogs.error(AppFrame.this, "Print", new Exception("Could not print.\n" + (e.getCause() != null ? e.getCause().getMessage() : e.getMessage()))); }
-                }
-            }.execute();
-        } catch (Exception e) {
-            ToolDialogs.error(this, "Print", e);
-        }
+        PrintDialog.run(this, current, view.currentPage(), status::setText);
     }
 
     private void convert(ConvertDialog.Kind kind) {
