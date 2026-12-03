@@ -77,11 +77,15 @@ public final class DocView extends JComponent implements Scrollable {
             Point last;
 
             @Override public void mousePressed(MouseEvent e) {
-                if (panEnabled && SwingUtilities.isLeftMouseButton(e)) { last = e.getLocationOnScreen(); setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR)); }
+                // mod baca: butang kiri; mod edit: butang tengah (roda) sahaja
+                if (panEnabled && SwingUtilities.isLeftMouseButton(e) || SwingUtilities.isMiddleMouseButton(e)) {
+                    last = e.getLocationOnScreen();
+                    setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                }
             }
 
             @Override public void mouseDragged(MouseEvent e) {
-                if (!panEnabled || last == null || !(getParent() instanceof JViewport)) return;
+                if (last == null || !(getParent() instanceof JViewport)) return;
                 Point now = e.getLocationOnScreen();
                 JViewport vp = (JViewport) getParent();
                 Point p = vp.getViewPosition();
@@ -92,7 +96,7 @@ public final class DocView extends JComponent implements Scrollable {
                 last = now;
             }
 
-            @Override public void mouseReleased(MouseEvent e) { last = null; if (panEnabled) setCursor(Cursor.getDefaultCursor()); }
+            @Override public void mouseReleased(MouseEvent e) { if (last != null) { last = null; setCursor(Cursor.getDefaultCursor()); } }
         };
         addMouseListener(pan);
         addMouseMotionListener(pan);

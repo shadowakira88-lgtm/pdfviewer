@@ -112,6 +112,8 @@ public final class Items {
         public RectF cover;
         public int coverColor;
         public boolean photo, hidden, replaced;
+        /** Kawasan yang dikumpulkan (group) sebagai satu gambar. */
+        public boolean isGroup;
 
         public ImageItem(int page, RectF rect, BufferedImage image, RectF cover, int coverColor, boolean photo) {
             super(page);
@@ -135,6 +137,7 @@ public final class Items {
             ImageItem c = new ImageItem(page, new RectF(rect), image, cover == null ? null : new RectF(cover), coverColor, photo);
             c.hidden = hidden;
             c.replaced = replaced;
+            c.isGroup = isGroup;
             return c;
         }
     }

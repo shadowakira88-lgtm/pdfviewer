@@ -49,6 +49,7 @@ public final class EditorLayer {
     private int dragHandle = -1;
     private RectF marquee;
     private int marqueePage = -1;
+    private boolean marqueeDrawing, marqueeArmed;
     private final JTextArea area = new JTextArea();
     private TextItem editing;
     private boolean editNew, editFresh;
@@ -84,6 +85,10 @@ public final class EditorLayer {
         v.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0), "del");
         v.getActionMap().put("del", new AbstractAction() {
             @Override public void actionPerformed(ActionEvent e) { deleteSelected(); }
+        });
+        v.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "esc");
+        v.getActionMap().put("esc", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) { marquee = null; marqueeDrawing = false; selected = null; fire(); v.repaint(); }
         });
         v.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "editsel");
         v.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), "editsel");
@@ -131,7 +136,7 @@ public final class EditorLayer {
 
     public void setAdvanced(boolean on) { commitEdit(); advanced = on; selected = null; marquee = null; fire(); v.repaint(); }
 
-    public void setTool(Tool t) { commitEdit(); tool = t; creating = null; v.repaint(); }
+    public void setTool(Tool t) { commitEdit(); tool = t; creating = null; marquee = null; v.repaint(); }
 
     public boolean undo() { commitEdit(); boolean ok = m.undo(); selected = null; fire(); v.repaint(); return ok; }
 
@@ -280,6 +285,7 @@ public final class EditorLayer {
         }
         if (best != null) return best;
         for (RectF r : oi.paths) {
+            if (Math.min(r.width(), r.height()) < 3.5f) continue; // garis tidak dipilih dengan klik (guna kotak kawasan)
             if (x >= r.left - tol && x <= r.right + tol && y >= r.top - tol && y <= r.bottom + tol) {
                 float a = Math.max(r.width(), 1f) * Math.max(r.height(), 1f);
                 if (a < bestA) { bestA = a; best = r; }
@@ -292,7 +298,9 @@ public final class EditorLayer {
     }
 
     /** Ambil kawasan halaman sebagai imej yang boleh dialih/diubah saiz (kandungan asal ditutup). */
-    private ImageItem captureRegion(int page, RectF r0) {
+    private ImageItem captureRegion(int page, RectF r0) { return captureRegion(page, r0, true); }
+
+    private ImageItem captureRegion(int page, RectF r0, boolean checkpoint) {
         float[] sz = v.pageSizePt(page);
         RectF r = new RectF(Math.max(0, r0.left), Math.max(0, r0.top), Math.min(sz[0], r0.right), Math.min(sz[1], r0.bottom));
         if (r.width() < 2f || r.height() < 2f) return null;
@@ -301,7 +309,7 @@ public final class EditorLayer {
         BufferedImage img = v.renderRegion(page, r.left, r.top, r.right, r.bottom, scale);
         if (img == null) return null;
         int bg = ColorSampler.background(img, new RectF(0, 0, img.getWidth() / scale, img.getHeight() / scale), scale);
-        m.checkpoint();
+        if (checkpoint) m.checkpoint();
         ImageItem it = new ImageItem(page, new RectF(r), img, new RectF(r), bg, false);
         m.items.add(it);
         return it;
@@ -340,7 +348,9 @@ public final class EditorLayer {
     }
 
     private void onPress(MouseEvent e) {
-        if (!enabled || !SwingUtilities.isLeftMouseButton(e) || !v.hasDoc()) return;
+        if (!enabled || !v.hasDoc()) return;
+        if (e.isPopupTrigger()) { showPopup(e); return; }
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
         commitEdit();
         v.requestFocusInWindow();
         int page = v.pageAt(e.getX(), e.getY());
@@ -407,7 +417,15 @@ public final class EditorLayer {
         return t;
     }
 
+    private boolean inMarquee(int page, float x, float y) {
+        return marquee != null && marqueePage == page && x >= marquee.left && x <= marquee.right && y >= marquee.top && y <= marquee.bottom;
+    }
+
     private void pressSelect(MouseEvent e, int page, float x, float y) {
+        if (advanced && marquee != null && !marqueeDrawing) {
+            if (inMarquee(page, x, y)) { marqueeArmed = true; return; } // seret = kumpulkan dan alih
+            marquee = null;
+        }
         int hd = handleAt(selected, page, e);
         if (hd >= 0) { dragResizing = true; dragHandle = hd; return; }
         Item h = hit(page, x, y);
@@ -465,6 +483,7 @@ public final class EditorLayer {
             }
             selected = null;
             marqueePage = page;
+            marqueeDrawing = true;
             marquee = new RectF(x, y, x, y);
             fire();
             return;
@@ -477,7 +496,20 @@ public final class EditorLayer {
         if (!enabled || dragPage < 0 || dragStart == null) return;
         float[] p = pt(e, dragPage);
         float dx = p[0] - dragLast.x, dy = p[1] - dragLast.y;
-        if (marquee != null) {
+        if (marqueeArmed && marquee != null) {
+            if (Math.abs(p[0] - dragStart.x) > 1.5f || Math.abs(p[1] - dragStart.y) > 1.5f) {
+                ImageItem g = captureRegion(marqueePage, groupRect(), true);
+                marquee = null;
+                marqueeArmed = false;
+                if (g != null) {
+                    g.isGroup = true;
+                    selected = g;
+                    dragMoving = true;
+                    dragCheckpointed = true; // checkpoint sudah dibuat semasa mengumpul
+                    selected.move(p[0] - dragStart.x, p[1] - dragStart.y);
+                }
+            }
+        } else if (marqueeDrawing && marquee != null) {
             marquee.right = p[0];
             marquee.bottom = p[1];
         } else if (creating instanceof InkItem) {
@@ -528,19 +560,25 @@ public final class EditorLayer {
         v.repaint();
     }
 
+    private RectF groupRect() {
+        RectF q = new RectF(marquee);
+        q.sort();
+        return q;
+    }
+
     private void onRelease(MouseEvent e) {
         if (!enabled) return;
-        if (marquee != null) {
-            RectF mq = marquee;
-            int pg = marqueePage;
-            marquee = null;
-            mq.sort();
-            if (mq.width() >= 6f && mq.height() >= 6f) {
-                ImageItem im = captureRegion(pg, mq);
-                if (im != null) {
-                    selected = im;
-                    status("Region selected: move or resize it. It becomes a picture once changed.");
-                }
+        if (e.isPopupTrigger()) { showPopup(e); return; }
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
+        if (marqueeArmed) {
+            marqueeArmed = false; // hanya klik di dalam kotak: kekalkan pilihan
+        } else if (marqueeDrawing && marquee != null) {
+            marqueeDrawing = false;
+            marquee.sort();
+            if (marquee.width() >= 6f && marquee.height() >= 6f) {
+                status("Right-click inside the box for Group / Ungroup. Drag inside the box to move everything as one.");
+            } else {
+                marquee = null;
             }
         } else if (creating instanceof ShapeItem) {
             ShapeItem s = (ShapeItem) creating;
@@ -557,6 +595,104 @@ public final class EditorLayer {
         dragHandle = -1;
         fire();
         v.repaint();
+    }
+
+    // ------------------------------------------------------------ Group / Ungroup (klik kanan)
+
+    private void showPopup(MouseEvent e) {
+        if (!advanced || tool != Tool.SELECT) return;
+        int page = v.pageAt(e.getX(), e.getY());
+        if (page < 0) return;
+        float[] p = pt(e, page);
+        JPopupMenu menu = new JPopupMenu();
+        if (marquee != null && !marqueeDrawing && inMarquee(page, p[0], p[1])) {
+            final RectF r = groupRect();
+            final int pg = marqueePage;
+            JMenuItem g = new JMenuItem("Group (move / resize everything in the box as one)");
+            g.addActionListener(a -> {
+                ImageItem im = captureRegion(pg, r, true);
+                marquee = null;
+                if (im != null) { im.isGroup = true; selected = im; status("Grouped. Drag to move, handles to resize. Right-click > Ungroup to split again."); }
+                fire(); v.repaint();
+            });
+            JMenuItem u = new JMenuItem("Ungroup (make each text block / picture / symbol separate)");
+            u.addActionListener(a -> { int n = ungroupRegion(pg, r); marquee = null; selected = null; status(n == 0 ? "Nothing to separate here (only lines)." : n + " items are now separate: click each one to edit or move it."); fire(); v.repaint(); });
+            menu.add(g);
+            menu.add(u);
+        } else {
+            Item h = hit(page, p[0], p[1]);
+            if (h != null) { selected = h; fire(); v.repaint(); }
+            if (selected instanceof ImageItem && ((ImageItem) selected).isGroup) {
+                final ImageItem gi = (ImageItem) selected;
+                JMenuItem u = new JMenuItem("Ungroup");
+                u.setEnabled(gi.untouched());
+                if (!gi.untouched()) u.setToolTipText("Already moved or resized as one picture. Use Undo first.");
+                u.addActionListener(a -> {
+                    m.checkpoint();
+                    RectF src = new RectF(gi.cover);
+                    m.items.remove(gi);
+                    int n = ungroupRegion(gi.page, src, false);
+                    selected = null;
+                    status(n == 0 ? "Group removed (nothing separate inside, only lines)." : n + " items are now separate.");
+                    fire(); v.repaint();
+                });
+                menu.add(u);
+                if (!gi.untouched()) {
+                    JMenuItem info = new JMenuItem("Moved groups cannot be split. Use Undo to ungroup.");
+                    info.setEnabled(false);
+                    menu.add(info);
+                }
+            }
+            if (selected != null) {
+                JMenuItem del = new JMenuItem("Delete");
+                del.addActionListener(a -> deleteSelected());
+                menu.add(del);
+            }
+        }
+        if (menu.getComponentCount() > 0) menu.show(v, e.getX(), e.getY());
+    }
+
+    private int ungroupRegion(int page, RectF r) { return ungroupRegion(page, r, true); }
+
+    /** Pecahkan kawasan kepada item berasingan: blok teks, gambar dan simbol (kumpulan vektor). Garis kekal pada halaman. */
+    private int ungroupRegion(int page, RectF r, boolean checkpoint) {
+        PageInfo pi = info(page);
+        if (pi == null) return 0;
+        Engine.ObjectInfo oi = objs.get(page);
+        if (oi == null && eng != null) { oi = eng.analyzeObjects(page); objs.put(page, oi); }
+        if (checkpoint) m.checkpoint();
+        int n = 0;
+        List<TextRun> free = new ArrayList<>();
+        for (TextRun t : pi.runs) if (!covered(page, t.rect) && inside(r, t.rect)) free.add(t);
+        for (Engine.Block b : Engine.groupBlocks(free)) { m.items.add(textFromBlock(page, b)); n++; }
+        for (RectF ir : pi.images) {
+            if (!inside(r, ir)) continue;
+            boolean done = false;
+            for (Item it : m.items) if (it instanceof ImageItem && it.page == page && ((ImageItem) it).cover != null && overlaps(((ImageItem) it).cover, ir)) done = true;
+            if (done) continue;
+            ImageItem im = captureRegion(page, ir, false);
+            if (im != null) { im.photo = true; n++; }
+        }
+        if (oi != null) {
+            for (RectF g : oi.groups) {
+                if (!inside(r, g)) continue;
+                boolean done = false;
+                for (Item it : m.items) if (it instanceof ImageItem && it.page == page && ((ImageItem) it).cover != null && overlaps(((ImageItem) it).cover, g)) done = true;
+                if (done) continue;
+                if (captureRegion(page, g, false) != null) n++;
+            }
+        }
+        if (n == 0 && checkpoint) m.dropLastCheckpoint();
+        return n;
+    }
+
+    /** Pusat 'inner' berada di dalam 'outer' dan sekurang-kurangnya separuh luasnya bertindih. */
+    private static boolean inside(RectF outer, RectF inner) {
+        float ix = Math.min(outer.right, inner.right) - Math.max(outer.left, inner.left);
+        float iy = Math.min(outer.bottom, inner.bottom) - Math.max(outer.top, inner.top);
+        if (ix <= 0 || iy <= 0) return false;
+        float a = Math.max(inner.width(), 0.5f) * Math.max(inner.height(), 0.5f);
+        return ix * iy >= 0.6f * a;
     }
 
     private void onDouble(MouseEvent e) {
