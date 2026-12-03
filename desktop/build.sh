@@ -21,7 +21,8 @@ else
   curl -fsSL --retry 3 -o "$OUT/lib/commons-logging-1.2.jar" "$M/commons-logging/commons-logging/1.2/commons-logging-1.2.jar"
 fi
 
-CP=$(ls "$OUT"/lib/*.jar | tr '\n' ':')
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) SEP=';' ;; *) SEP=':' ;; esac
+CP=$(ls "$OUT"/lib/*.jar | tr '\n' "$SEP")
 javac -encoding UTF-8 -Xlint:-deprecation --release 17 -cp "$CP" -d "$OUT/classes" $(find src -name '*.java')
 cp -r res/fonts "$OUT/classes/fonts"
 cp res/icon.png "$OUT/classes/icon.png"
