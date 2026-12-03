@@ -19,6 +19,7 @@ final class Ribbon extends JPanel {
     private final JPanel tabRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     private final ButtonGroup group = new ButtonGroup();
     private final List<JToggleButton> tabs = new ArrayList<>();
+    private JToggleButton lastSel;
 
     Ribbon(JComponent quick, Runnable onFile) {
         super(new BorderLayout());
@@ -85,17 +86,26 @@ final class Ribbon extends JPanel {
         t.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         t.setRolloverEnabled(true);
         t.addItemListener(e -> { t.setForeground(t.isSelected() ? BLUE_DARK : new Color(0x37474F)); });
-        t.addActionListener(e -> cards.show(body, name));
+        t.addActionListener(e -> {
+            if (t == lastSel && body.isVisible()) {
+                body.setVisible(false);          // klik tab aktif sekali lagi: sembunyi riben
+            } else {
+                body.setVisible(true);
+                cards.show(body, name);
+                lastSel = t;
+            }
+            revalidate();
+        });
         group.add(t);
         tabs.add(t);
         tabRow.add(t);
         content.setBackground(BG);
         body.add(content, name);
-        if (tabs.size() == 1) { t.setSelected(true); cards.show(body, name); }
+        if (tabs.size() == 1) { t.setSelected(true); cards.show(body, name); lastSel = t; }
     }
 
     void select(String name) {
-        for (JToggleButton t : tabs) if (t.getText().equals(name)) { t.setSelected(true); cards.show(body, name); }
+        for (JToggleButton t : tabs) if (t.getText().equals(name)) { t.setSelected(true); body.setVisible(true); cards.show(body, name); lastSel = t; }
     }
 
     // ------------------------------------------------------------------ pembina

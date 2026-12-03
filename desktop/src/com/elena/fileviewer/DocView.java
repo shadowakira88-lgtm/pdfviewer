@@ -60,6 +60,9 @@ public final class DocView extends JComponent implements Scrollable {
     public DocView() {
         setOpaque(true);
         setFocusable(true);
+        addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent e) { repaint(); if (onLayoutChanged != null) onLayoutChanged.run(); }
+        });
         addMouseWheelListener(e -> {
             if ((e.getModifiersEx() & InputEvent.CTRL_DOWN_MASK) != 0) {
                 float f = e.getPreciseWheelRotation() < 0 ? 1.1f : 1 / 1.1f;
@@ -430,7 +433,7 @@ public final class DocView extends JComponent implements Scrollable {
 
     @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return Math.max(100, (int) (r.height * 0.9)); }
 
-    @Override public boolean getScrollableTracksViewportWidth() { return false; }
+    @Override public boolean getScrollableTracksViewportWidth() { return getParent() instanceof JViewport && ((JViewport) getParent()).getWidth() > totalW; }
 
-    @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    @Override public boolean getScrollableTracksViewportHeight() { return getParent() instanceof JViewport && ((JViewport) getParent()).getHeight() > totalH; }
 }
