@@ -1,0 +1,418 @@
+src\com\elena\fileviewer\Engine.java:16: error: package org.apache.pdfbox.contentstream does not exist
+import org.apache.pdfbox.contentstream.PDFStreamEngine;
+                                      ^
+src\com\elena\fileviewer\Engine.java:17: error: package org.apache.pdfbox.contentstream.operator does not exist
+import org.apache.pdfbox.contentstream.operator.DrawObject;
+                                               ^
+src\com\elena\fileviewer\Engine.java:18: error: package org.apache.pdfbox.contentstream.operator does not exist
+import org.apache.pdfbox.contentstream.operator.Operator;
+                                               ^
+src\com\elena\fileviewer\Engine.java:19: error: package org.apache.pdfbox.contentstream.operator.state does not exist
+import org.apache.pdfbox.contentstream.operator.state.Concatenate;
+                                                     ^
+src\com\elena\fileviewer\Engine.java:20: error: package org.apache.pdfbox.contentstream.operator.state does not exist
+import org.apache.pdfbox.contentstream.operator.state.Restore;
+                                                     ^
+src\com\elena\fileviewer\Engine.java:21: error: package org.apache.pdfbox.contentstream.operator.state does not exist
+import org.apache.pdfbox.contentstream.operator.state.Save;
+                                                     ^
+src\com\elena\fileviewer\Engine.java:22: error: package org.apache.pdfbox.contentstream.operator.state does not exist
+import org.apache.pdfbox.contentstream.operator.state.SetGraphicsStateParameters;
+                                                     ^
+src\com\elena\fileviewer\Engine.java:23: error: package org.apache.pdfbox.contentstream.operator.state does not exist
+import org.apache.pdfbox.contentstream.operator.state.SetMatrix;
+                                                     ^
+src\com\elena\fileviewer\Engine.java:24: error: package org.apache.pdfbox.cos does not exist
+import org.apache.pdfbox.cos.COSBase;
+                            ^
+src\com\elena\fileviewer\Engine.java:25: error: package org.apache.pdfbox.cos does not exist
+import org.apache.pdfbox.cos.COSName;
+                            ^
+src\com\elena\fileviewer\Engine.java:26: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDDocument;
+                                ^
+src\com\elena\fileviewer\Engine.java:27: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDPage;
+                                ^
+src\com\elena\fileviewer\Engine.java:28: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+                                ^
+src\com\elena\fileviewer\Engine.java:29: error: package org.apache.pdfbox.pdmodel.common does not exist
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+                                       ^
+src\com\elena\fileviewer\Engine.java:30: error: package org.apache.pdfbox.pdmodel.font does not exist
+import org.apache.pdfbox.pdmodel.font.PDFont;
+                                     ^
+src\com\elena\fileviewer\Engine.java:31: error: package org.apache.pdfbox.pdmodel.font does not exist
+import org.apache.pdfbox.pdmodel.font.PDType0Font;
+                                     ^
+src\com\elena\fileviewer\Engine.java:32: error: package org.apache.pdfbox.pdmodel.graphics does not exist
+import org.apache.pdfbox.pdmodel.graphics.PDXObject;
+                                         ^
+src\com\elena\fileviewer\Engine.java:33: error: package org.apache.pdfbox.pdmodel.graphics.form does not exist
+import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+                                              ^
+src\com\elena\fileviewer\Engine.java:34: error: package org.apache.pdfbox.pdmodel.graphics.image does not exist
+import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory;
+                                               ^
+src\com\elena\fileviewer\Engine.java:35: error: package org.apache.pdfbox.pdmodel.graphics.image does not exist
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
+                                               ^
+src\com\elena\fileviewer\Engine.java:36: error: package org.apache.pdfbox.pdmodel.graphics.image does not exist
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+                                               ^
+src\com\elena\fileviewer\Engine.java:37: error: package org.apache.pdfbox.pdmodel.graphics.state does not exist
+import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
+                                               ^
+src\com\elena\fileviewer\Engine.java:38: error: package org.apache.pdfbox.text does not exist
+import org.apache.pdfbox.text.PDFTextStripper;
+                             ^
+src\com\elena\fileviewer\Engine.java:39: error: package org.apache.pdfbox.text does not exist
+import org.apache.pdfbox.text.TextPosition;
+                             ^
+src\com\elena\fileviewer\Engine.java:40: error: package org.apache.pdfbox.util does not exist
+import org.apache.pdfbox.util.Matrix;
+                             ^
+src\com\elena\fileviewer\AppFrame.java:12: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDDocument;
+                                ^
+src\com\elena\fileviewer\DocView.java:16: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDDocument;
+                                ^
+src\com\elena\fileviewer\DocView.java:17: error: package org.apache.pdfbox.rendering does not exist
+import org.apache.pdfbox.rendering.ImageType;
+                                  ^
+src\com\elena\fileviewer\DocView.java:18: error: package org.apache.pdfbox.rendering does not exist
+import org.apache.pdfbox.rendering.PDFRenderer;
+                                  ^
+src\com\elena\fileviewer\DocView.java:26: error: cannot find symbol
+    private PDDocument doc;
+            ^
+  symbol:   class PDDocument
+  location: class DocView
+src\com\elena\fileviewer\DocView.java:27: error: cannot find symbol
+    private PDFRenderer renderer;
+            ^
+  symbol:   class PDFRenderer
+  location: class DocView
+src\com\elena\fileviewer\DocView.java:107: error: cannot find symbol
+    public PDDocument document() { return doc; }
+           ^
+  symbol:   class PDDocument
+  location: class DocView
+src\com\elena\fileviewer\DocView.java:111: error: cannot find symbol
+    public void setDocument(PDDocument d) {
+                            ^
+  symbol:   class PDDocument
+  location: class DocView
+src\com\elena\fileviewer\Engine.java:101: error: cannot find symbol
+    private PDDocument doc;
+            ^
+  symbol:   class PDDocument
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:113: error: cannot find symbol
+    static PageXform xform(PDPage page) {
+                           ^
+  symbol:   class PDPage
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:121: error: cannot find symbol
+    public static float[][] pageSizes(PDDocument d) {
+                                      ^
+  symbol:   class PDDocument
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:266: error: cannot find symbol
+    private static PDFont loadFont(PDDocument d, Map<String, PDFont> cache, int family, boolean bold, boolean italic) throws IOException {
+                                   ^
+  symbol:   class PDDocument
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:266: error: cannot find symbol
+    private static PDFont loadFont(PDDocument d, Map<String, PDFont> cache, int family, boolean bold, boolean italic) throws IOException {
+                                                             ^
+  symbol:   class PDFont
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:266: error: cannot find symbol
+    private static PDFont loadFont(PDDocument d, Map<String, PDFont> cache, int family, boolean bold, boolean italic) throws IOException {
+                   ^
+  symbol:   class PDFont
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:278: error: cannot find symbol
+    private static String safe(PDFont font, String s) {
+                               ^
+  symbol:   class PDFont
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:293: error: cannot find symbol
+    private static void poly(PDPageContentStream cs, PageXform xf, List<PointF> pts) throws IOException {
+                             ^
+  symbol:   class PDPageContentStream
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:307: error: cannot find symbol
+    private static void setFill(PDPageContentStream cs, int argb) throws IOException {
+                                ^
+  symbol:   class PDPageContentStream
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:317: error: cannot find symbol
+    private static void setStroke(PDPageContentStream cs, int argb, float width) throws IOException {
+                                  ^
+  symbol:   class PDPageContentStream
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:330: error: cannot find symbol
+    private static void fillRect(PDPageContentStream cs, PageXform xf, RectF r, int argb) throws IOException {
+                                 ^
+  symbol:   class PDPageContentStream
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:382: error: cannot find symbol
+    private static void drawItem(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, Item item) throws IOException {
+                                 ^
+  symbol:   class PDDocument
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:382: error: cannot find symbol
+    private static void drawItem(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, Item item) throws IOException {
+                                               ^
+  symbol:   class PDPageContentStream
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:382: error: cannot find symbol
+    private static void drawItem(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, Item item) throws IOException {
+                                                                                                 ^
+  symbol:   class PDFont
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:427: error: cannot find symbol
+    private static void drawText(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, int family, boolean bold,
+                                 ^
+  symbol:   class PDDocument
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:427: error: cannot find symbol
+    private static void drawText(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, int family, boolean bold,
+                                               ^
+  symbol:   class PDPageContentStream
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:427: error: cannot find symbol
+    private static void drawText(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, int family, boolean bold,
+                                                                                                 ^
+  symbol:   class PDFont
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:445: error: cannot find symbol
+    private static void drawShape(PDPageContentStream cs, PageXform xf, ShapeItem s) throws IOException {
+                                  ^
+  symbol:   class PDPageContentStream
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:486: error: cannot find symbol
+    private static void drawTable(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, TableItem t) throws IOException {
+                                  ^
+  symbol:   class PDDocument
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:486: error: cannot find symbol
+    private static void drawTable(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, TableItem t) throws IOException {
+                                                ^
+  symbol:   class PDPageContentStream
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:486: error: cannot find symbol
+    private static void drawTable(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, TableItem t) throws IOException {
+                                                                                                  ^
+  symbol:   class PDFont
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:157: error: cannot find symbol
+    private static final class RunCollector extends PDFTextStripper {
+                                                    ^
+  symbol:   class PDFTextStripper
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:167: error: cannot find symbol
+        protected void writeString(String text, List<TextPosition> textPositions) throws IOException {
+                                                     ^
+  symbol:   class TextPosition
+  location: class RunCollector
+src\com\elena\fileviewer\Engine.java:192: error: cannot find symbol
+        private void addRun(List<TextPosition> ps, List<Float> xs, List<Float> bs) {
+                                 ^
+  symbol:   class TextPosition
+  location: class RunCollector
+src\com\elena\fileviewer\Engine.java:223: error: cannot find symbol
+    private static final class ImageFinder extends PDFStreamEngine {
+                                                   ^
+  symbol:   class PDFStreamEngine
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:238: error: cannot find symbol
+        protected void processOperator(Operator operator, List<COSBase> operands) throws IOException {
+                                       ^
+  symbol:   class Operator
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:238: error: cannot find symbol
+        protected void processOperator(Operator operator, List<COSBase> operands) throws IOException {
+                                                               ^
+  symbol:   class COSBase
+  location: class ImageFinder
+src\com\elena\fileviewer\Pdf.java:6: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDDocument;
+                                ^
+src\com\elena\fileviewer\Pdf.java:7: error: package org.apache.pdfbox.pdmodel.encryption does not exist
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
+                                           ^
+src\com\elena\fileviewer\Pdf.java:13: error: cannot find symbol
+    public static PDDocument load(File f) throws IOException {
+                  ^
+  symbol:   class PDDocument
+  location: class Pdf
+src\com\elena\fileviewer\Pdf.java:21: error: cannot find symbol
+    public static PDDocument load(byte[] data, String password) throws IOException {
+                  ^
+  symbol:   class PDDocument
+  location: class Pdf
+src\com\elena\fileviewer\PdfOps.java:7: error: package org.apache.pdfbox.io does not exist
+import org.apache.pdfbox.io.MemoryUsageSetting;
+                           ^
+src\com\elena\fileviewer\PdfOps.java:8: error: package org.apache.pdfbox.multipdf does not exist
+import org.apache.pdfbox.multipdf.PDFMergerUtility;
+                                 ^
+src\com\elena\fileviewer\PdfOps.java:9: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDDocument;
+                                ^
+src\com\elena\fileviewer\PdfOps.java:10: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDPage;
+                                ^
+src\com\elena\fileviewer\PdfOps.java:11: error: package org.apache.pdfbox.pdmodel.common does not exist
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+                                       ^
+src\com\elena\fileviewer\ToolDialogs.java:14: error: package org.apache.pdfbox.pdmodel does not exist
+import org.apache.pdfbox.pdmodel.PDDocument;
+                                ^
+src\com\elena\fileviewer\ToolDialogs.java:15: error: package org.apache.pdfbox.rendering does not exist
+import org.apache.pdfbox.rendering.ImageType;
+                                  ^
+src\com\elena\fileviewer\ToolDialogs.java:16: error: package org.apache.pdfbox.rendering does not exist
+import org.apache.pdfbox.rendering.PDFRenderer;
+                                  ^
+src\com\elena\fileviewer\Engine.java:114: error: cannot find symbol
+        PDRectangle box = page.getCropBox();
+        ^
+  symbol:   class PDRectangle
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:134: error: cannot find symbol
+        PDPage page = doc.getPage(index);
+        ^
+  symbol:   class PDPage
+  location: class Engine
+src\com\elena\fileviewer\Engine.java:139: error: cannot find symbol
+            st.setStartPage(index + 1);
+              ^
+  symbol:   method setStartPage(int)
+  location: variable st of type RunCollector
+src\com\elena\fileviewer\Engine.java:140: error: cannot find symbol
+            st.setEndPage(index + 1);
+              ^
+  symbol:   method setEndPage(int)
+  location: variable st of type RunCollector
+src\com\elena\fileviewer\Engine.java:163: error: cannot find symbol
+            setSortByPosition(true);
+            ^
+  symbol:   method setSortByPosition(boolean)
+  location: class RunCollector
+src\com\elena\fileviewer\Engine.java:166: error: method does not override or implement a method from a supertype
+        @Override
+        ^
+src\com\elena\fileviewer\Engine.java:168: error: cannot find symbol
+            List<TextPosition> cur = new ArrayList<>();
+                 ^
+  symbol:   class TextPosition
+  location: class RunCollector
+src\com\elena\fileviewer\Engine.java:171: error: cannot find symbol
+            for (TextPosition tp : textPositions) {
+                 ^
+  symbol:   class TextPosition
+  location: class RunCollector
+src\com\elena\fileviewer\Engine.java:172: error: cannot find symbol
+                Matrix m = tp.getTextMatrix();
+                ^
+  symbol:   class Matrix
+  location: class RunCollector
+src\com\elena\fileviewer\Engine.java:196: error: cannot find symbol
+                TextPosition tp = ps.get(i);
+                ^
+  symbol:   class TextPosition
+  location: class RunCollector
+src\com\elena\fileviewer\Engine.java:229: error: cannot find symbol
+            addOperator(new Concatenate());
+                            ^
+  symbol:   class Concatenate
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:230: error: cannot find symbol
+            addOperator(new DrawObject());
+                            ^
+  symbol:   class DrawObject
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:231: error: cannot find symbol
+            addOperator(new SetGraphicsStateParameters());
+                            ^
+  symbol:   class SetGraphicsStateParameters
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:232: error: cannot find symbol
+            addOperator(new Save());
+                            ^
+  symbol:   class Save
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:233: error: cannot find symbol
+            addOperator(new Restore());
+                            ^
+  symbol:   class Restore
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:234: error: cannot find symbol
+            addOperator(new SetMatrix());
+                            ^
+  symbol:   class SetMatrix
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:237: error: method does not override or implement a method from a supertype
+        @Override
+        ^
+src\com\elena\fileviewer\Engine.java:240: error: cannot find symbol
+                COSName objName = (COSName) operands.get(0);
+                ^
+  symbol:   class COSName
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:240: error: cannot find symbol
+                COSName objName = (COSName) operands.get(0);
+                                   ^
+  symbol:   class COSName
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:241: error: cannot find symbol
+                PDXObject xobj = getResources().getXObject(objName);
+                ^
+  symbol:   class PDXObject
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:241: error: cannot find symbol
+                PDXObject xobj = getResources().getXObject(objName);
+                                 ^
+  symbol:   method getResources()
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:242: error: cannot find symbol
+                if (xobj instanceof PDImageXObject) {
+                                    ^
+  symbol:   class PDImageXObject
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:243: error: cannot find symbol
+                    Matrix m = getGraphicsState().getCurrentTransformationMatrix();
+                    ^
+  symbol:   class Matrix
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:243: error: cannot find symbol
+                    Matrix m = getGraphicsState().getCurrentTransformationMatrix();
+                               ^
+  symbol:   method getGraphicsState()
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:255: error: cannot find symbol
+                } else if (xobj instanceof PDFormXObject) {
+                                           ^
+  symbol:   class PDFormXObject
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:256: error: cannot find symbol
+                    showForm((PDFormXObject) xobj);
+                              ^
+  symbol:   class PDFormXObject
+  location: class ImageFinder
+src\com\elena\fileviewer\Engine.java:259: error: non-static variable super cannot be referenced from a static context
+                super.processOperator(operator, operands);
+                ^
+src\com\elena\fileviewer\Engine.java:268: error: cannot find symbol
+        PDFont f = cache.get(path);
+        ^
+  symbol:   class PDFont
+  location: class Engine
+100 errors
+only showing the first 100 errors, of 140 total; use -Xmaxerrs if you would like to see more
