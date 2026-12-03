@@ -44,7 +44,8 @@ jpackage --type app-image "${COMMON[@]}" --dest dist
 ( cd dist && if [ "$WIN" = 1 ]; then powershell -NoProfile -Command "Compress-Archive -Path FileViewer -DestinationPath FileViewer-Windows.zip -Force"; else zip -qr FileViewer-Windows.zip FileViewer; fi )
 
 if [ "${INSTALLER:-0}" = 1 ] && [ "$WIN" = 1 ]; then
-  jpackage --type exe "${COMMON[@]}" --win-menu --win-shortcut --win-dir-chooser --win-per-user-install --dest dist-installer
+  printf 'extension=pdf\nmime-type=application/pdf\ndescription=PDF Document\nicon=res/icon.ico\n' > "$OUT/pdf-assoc.properties"
+  jpackage --type exe "${COMMON[@]}" --file-associations "$OUT/pdf-assoc.properties" --win-menu --win-shortcut --win-dir-chooser --win-per-user-install --dest dist-installer
   mv dist-installer/*.exe dist/FileViewer-Setup.exe
 fi
 ls -la dist

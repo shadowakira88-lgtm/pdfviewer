@@ -371,6 +371,18 @@ final class Backstage extends JPanel {
         clr.setAlignmentX(0f);
         clr.addActionListener(e -> { Prefs.clearRecents(); fillRecents(); });
         p.add(clr);
+        if (FileAssoc.supported()) {
+            p.add(Box.createVerticalStrut(10));
+            JButton reg = new JButton("Add File Viewer to the \"Open with\" list for PDF files");
+            reg.setFocusable(false);
+            reg.setAlignmentX(0f);
+            reg.addActionListener(e -> {
+                String err = FileAssoc.register();
+                JOptionPane.showMessageDialog(this, err == null ? "Done. Right-click a PDF > Open with > File Viewer.\nTo make it the default, choose \"Always use this app\"." : "Could not register: " + err,
+                        "File Viewer", err == null ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
+            });
+            p.add(reg);
+        }
         p.add(Box.createVerticalGlue());
         return p;
     }
