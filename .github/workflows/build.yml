@@ -60,3 +60,58 @@ jobs:
             --title "File Viewer 1.0.${{ github.run_number }}" \
             --notes "$NOTES" \
             --latest
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build portable app (zip)
+        shell: bash
+        run: |
+          cd desktop
+          VERSION=1.0.${{ github.run_number }} ./build.sh 2>&1 | tee ../win-build.log
+
+      - name: Build installer (optional)
+        id: installer
+        continue-on-error: true
+        shell: bash
+        run: |
+          cd desktop
+          export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin:/c/Program Files (x86)/WiX Toolset v3.11/bin"
+          which candle.exe || choco install wixtoolset -y --no-progress || true
+          export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin:/c/Program Files (x86)/WiX Toolset v3.11/bin"
+          INSTALLER=1 VERSION=1.0.${{ github.run_number }} ./build.sh 2>&1 | tee -a ../win-build.log
+          test -f dist/FileViewer-Setup.exe
+
+      - name: Publish build log (on failure)
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p /tmp/bl
+          cp win-build.log /tmp/bl/full.log || echo "no log" > /tmp/bl/full.log
+          echo "windows run ${{ github.run_number }} sha ${{ github.sha }}" > /tmp/bl/info.txt
+          cd /tmp/bl
+          git init -q
+          git checkout -q -b buildlog-win
+          git config user.name ci
+          git config user.email ci@example.com
+          git add .
+          git commit -q -m "windows build log run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" buildlog-win
+
+      - name: Attach to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd desktop/dist
+          FILES="FileViewer-Windows.zip"
+          [ -f FileViewer-Setup.exe ] && FILES="$FILES FileViewer-Setup.exe"
+          gh release upload "v1.0.${{ github.run_number }}" $FILES --clobber --repo "${{ github.repository }}"

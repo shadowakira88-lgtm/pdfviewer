@@ -8,3 +8,6 @@ app/build/
 captures/
 .externalNativeBuild/
 .cxx/
+desktop/build/
+desktop/dist/
+desktop/dist-installer/
