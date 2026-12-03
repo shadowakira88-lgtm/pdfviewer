@@ -26,6 +26,7 @@ CP=$(ls "$OUT"/lib/*.jar | tr '\n' "$SEP")
 javac -encoding UTF-8 -Xlint:-deprecation --release 17 -cp "$CP" -d "$OUT/classes" $(find src -name '*.java')
 cp -r res/fonts "$OUT/classes/fonts"
 cp res/icon.png "$OUT/classes/icon.png"
+cp res/logo.png "$OUT/classes/logo.png"
 echo "$VERSION" > "$OUT/classes/version.txt"
 
 printf 'Main-Class: com.elena.fileviewer.Main\n' > "$OUT/manifest.txt"

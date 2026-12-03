@@ -434,6 +434,14 @@ public final class AppFrame extends JFrame {
         JPanel box = new JPanel();
         box.setOpaque(false);
         box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
+        URL logoUrl = AppFrame.class.getResource("/logo.png");
+        if (logoUrl != null) {
+            Image li = new ImageIcon(logoUrl).getImage().getScaledInstance(112, -1, Image.SCALE_SMOOTH);
+            JLabel logo = new JLabel(new ImageIcon(li));
+            logo.setAlignmentX(0f);
+            logo.setBorder(BorderFactory.createEmptyBorder(0, 0, 14, 0));
+            box.add(logo);
+        }
         JLabel title = new JLabel("File Viewer");
         title.setFont(title.getFont().deriveFont(Font.BOLD, 34f));
         title.setForeground(BLUE);
