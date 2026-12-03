@@ -50,6 +50,8 @@ public final class Engine implements AutoCloseable {
         public final float size;
         public final boolean bold, italic;
         public final int family;
+        /** Nama fon PDF asal (mungkin kosong). */
+        public String fontName = "";
 
         TextRun(RectF rect, String text, float size, boolean bold, boolean italic, int family) {
             this.rect = rect; this.text = text; this.size = size; this.bold = bold; this.italic = italic; this.family = family;
@@ -226,13 +228,16 @@ public final class Engine implements AutoCloseable {
             }
             size = Math.max(2f, Math.min(size, 200f));
             RectF rect = new RectF(left, base - size * 0.95f, Math.max(right, left + 1f), base + size * 0.25f);
-            runs.add(new TextRun(rect, text, size, bold, italic, family));
+            TextRun tr = new TextRun(rect, text, size, bold, italic, family);
+            tr.fontName = ps.get(0).getFont() == null || ps.get(0).getFont().getName() == null ? "" : ps.get(0).getFont().getName();
+            runs.add(tr);
         }
     }
 
     private static final class ImageFinder extends PDFStreamEngine {
         final PageXform xf;
         final List<RectF> boxes = new ArrayList<>();
+        final List<PDImageXObject> objects = new ArrayList<>();
 
         ImageFinder(PageXform xf) {
             this.xf = xf;
@@ -261,7 +266,7 @@ public final class Engine implements AutoCloseable {
                         l = Math.min(l, p[0]); r = Math.max(r, p[0]);
                         t = Math.min(t, p[1]); bt = Math.max(bt, p[1]);
                     }
-                    if (r - l > 4f && bt - t > 4f) boxes.add(new RectF(l, t, r, bt));
+                    if (r - l > 4f && bt - t > 4f) { boxes.add(new RectF(l, t, r, bt)); objects.add((PDImageXObject) xobj); }
                 } else if (xobj instanceof PDFormXObject) {
                     showForm((PDFormXObject) xobj);
                 }
@@ -271,6 +276,34 @@ public final class Engine implements AutoCloseable {
         }
     }
 
+
+
+    /** Gambar pada halaman beserta kedudukannya (untuk penukaran ke Word). */
+    public static final class ImgBox {
+        public final RectF rect;
+        public final java.awt.image.BufferedImage image;
+
+        ImgBox(RectF rect, java.awt.image.BufferedImage image) { this.rect = rect; this.image = image; }
+    }
+
+    public List<ImgBox> analyzeImages(int index) {
+        if (doc == null) throw new IllegalStateException("PDF not open");
+        List<ImgBox> out = new ArrayList<>();
+        try {
+            PDPage page = doc.getPage(index);
+            ImageFinder f = new ImageFinder(xform(page));
+            f.processPage(page);
+            for (int i = 0; i < f.boxes.size(); i++) {
+                try {
+                    java.awt.image.BufferedImage bi = f.objects.get(i).getImage();
+                    if (bi != null) out.add(new ImgBox(f.boxes.get(i), bi));
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
 
     // ---------------------------------------------------------------- Objek vektor & blok teks (mod Advanced)
 
