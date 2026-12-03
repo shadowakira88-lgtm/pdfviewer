@@ -414,6 +414,8 @@ public final class EditorLayer {
         if (pi == null) return null;
         for (int i = pi.images.size() - 1; i >= 0; i--) {
             RectF r = pi.images.get(i);
+            float[] ps = v.pageSizePt(page);
+            if (r.width() * r.height() > 0.85f * ps[0] * ps[1]) continue; // imbasan seluruh halaman: guna kotak pilihan
             if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
                 for (Item it : m.items) if (it instanceof ImageItem && it.page == page && ((ImageItem) it).cover != null && overlaps(((ImageItem) it).cover, r)) return null;
                 return r;
@@ -527,7 +529,7 @@ public final class EditorLayer {
 
     private void pressSelect(MouseEvent e, int page, float x, float y) {
         boolean ctrl = e.isControlDown();
-        if (advanced && marquee != null && !marqueeDrawing) {
+        if (marquee != null && !marqueeDrawing) {
             if (inMarquee(page, x, y)) { marqueeArmed = true; return; } // seret = kumpulkan dan alih
             marquee = null;
         }
@@ -630,7 +632,8 @@ public final class EditorLayer {
                 return;
             }
         }
-        if (advanced && !ctrl) {
+        PageInfo pgi = info(page);
+        if ((advanced || pgi != null && pgi.runs.isEmpty()) && !ctrl) {
             selected = null;
             marqueePage = page;
             marqueeDrawing = true;
@@ -844,7 +847,7 @@ public final class EditorLayer {
     // ------------------------------------------------------------ Group / Ungroup (klik kanan)
 
     private void showPopup(MouseEvent e) {
-        if (!advanced || tool != Tool.SELECT) return;
+        if (tool != Tool.SELECT || !enabled) return;
         int page = v.pageAt(e.getX(), e.getY());
         if (page < 0) return;
         float[] p = pt(e, page);
@@ -866,6 +869,18 @@ public final class EditorLayer {
         } else {
             Item h = hit(page, p[0], p[1]);
             if (h != null) { selected = h; fire(); v.repaint(); }
+            if (selected instanceof ImageItem) {
+                final ImageItem ti = (ImageItem) selected;
+                JMenuItem tr = new JMenuItem(ti.origImage == null ? "Make background transparent" : "Restore background");
+                tr.addActionListener(a -> {
+                    m.checkpoint();
+                    ti.makeTransparentOrRestore();
+                    selected = ti;
+                    status(ti.origImage != null ? "Background removed: no white box behind it now." : "Background restored.");
+                    fire(); v.repaint();
+                });
+                menu.add(tr);
+            }
             if (selected instanceof ImageItem && ((ImageItem) selected).isGroup) {
                 final ImageItem gi = (ImageItem) selected;
                 JMenuItem u = new JMenuItem("Ungroup");

@@ -176,6 +176,8 @@ public final class Items {
         public boolean photo, hidden, replaced;
         /** Kawasan yang dikumpulkan (group) sebagai satu gambar. */
         public boolean isGroup;
+        /** Gambar asal (berlatar) sebelum latar dibuang; null jika belum dibuang. */
+        public BufferedImage origImage;
 
         public ImageItem(int page, RectF rect, BufferedImage image, RectF cover, int coverColor, boolean photo) {
             super(page);
@@ -187,6 +189,47 @@ public final class Items {
             if (cover == null) return false;
             return !hidden && !replaced && rot == 0f && Math.abs(cover.left - rect.left) < 0.01f && Math.abs(cover.top - rect.top) < 0.01f
                     && Math.abs(cover.right - rect.right) < 0.01f && Math.abs(cover.bottom - rect.bottom) < 0.01f;
+        }
+
+        /** Buang latar (warna paling banyak di tepi) supaya hanya dakwat/cop kekal; tepi dilembutkan. */
+        public void makeTransparent() {
+            if (origImage != null) return;
+            int w = image.getWidth(), h = image.getHeight();
+            long sr = 0, sg = 0, sb = 0, n = 0;
+            int bw = Math.max(1, Math.min(w, h) / 25);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                if (x >= bw && x < w - bw && y >= bw && y < h - bw) { x = Math.max(x, w - bw - 1); continue; }
+                int p = image.getRGB(x, y);
+                sr += (p >> 16) & 255; sg += (p >> 8) & 255; sb += p & 255; n++;
+            }
+            if (n == 0) return;
+            float br = Math.max(1, sr / n), bg = Math.max(1, sg / n), bb = Math.max(1, sb / n);
+            BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int p = image.getRGB(x, y);
+                float r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+                float a = Math.max(Math.max((br - r) / br, (bg - g) / bg), (bb - b) / bb);
+                if (a < 0.07f) { out.setRGB(x, y, 0); continue; }
+                a = Math.min(1f, (a - 0.07f) * 1.6f);
+                if (a < 0.02f) { out.setRGB(x, y, 0); continue; }
+                int cr = Math.max(0, Math.min(255, Math.round(br + (r - br) / Math.max(a, 0.2f))));
+                int cg = Math.max(0, Math.min(255, Math.round(bg + (g - bg) / Math.max(a, 0.2f))));
+                int cb = Math.max(0, Math.min(255, Math.round(bb + (b - bb) / Math.max(a, 0.2f))));
+                out.setRGB(x, y, (Math.round(a * 255) << 24) | (cr << 16) | (cg << 8) | cb);
+            }
+            origImage = image;
+            image = out;
+            photo = false;
+            replaced = true;
+        }
+
+        public void makeTransparentOrRestore() { if (origImage == null) makeTransparent(); else restoreBackground(); }
+
+        public void restoreBackground() {
+            if (origImage == null) return;
+            image = origImage;
+            origImage = null;
+            replaced = true;
         }
 
         @Override public RectF bounds() { return new RectF(rect); }
@@ -201,6 +244,7 @@ public final class Items {
             c.rot = rot;
             c.replaced = replaced;
             c.isGroup = isGroup;
+            c.origImage = origImage;
             return c;
         }
     }
