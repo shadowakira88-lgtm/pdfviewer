@@ -160,6 +160,30 @@ public final class DocView extends JComponent implements Scrollable {
         }
     }
 
+    /** Render hanya satu kawasan halaman (unit titik, koordinat paparan). Hasil: imej dengan skala 'scale' piksel/titik. */
+    public BufferedImage renderRegion(int page, float l, float t, float r, float b, float scale) {
+        synchronized (docLock) {
+            if (renderer == null || page < 0 || page >= doc.getNumberOfPages()) return null;
+            int w = Math.max(1, (int) Math.ceil((r - l) * scale)), h = Math.max(1, (int) Math.ceil((b - t) * scale));
+            BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = img.createGraphics();
+            try {
+                g.setBackground(Color.WHITE);
+                g.setColor(Color.WHITE);
+                g.fillRect(0, 0, w, h);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setClip(0, 0, w, h);
+                g.translate(-l * scale, -t * scale);
+                renderer.renderPageToGraphics(page, g, scale);
+            } catch (Exception e) {
+                return null;
+            } finally {
+                g.dispose();
+            }
+            return img;
+        }
+    }
+
     public int rotation() { return rotAdd; }
 
     /** Putaran paparan sahaja (tidak diubah dalam fail). */

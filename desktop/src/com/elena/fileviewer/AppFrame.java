@@ -37,6 +37,9 @@ public final class AppFrame extends JFrame {
     private final JComboBox<String> fontBox = new JComboBox<>(new String[]{"Sans", "Serif", "Mono"});
     private final JToggleButton boldBtn = new JToggleButton("B"), italicBtn = new JToggleButton("I");
     private final JSpinner strokeSpin = new JSpinner(new SpinnerNumberModel(2.0, 0.5, 30.0, 0.5));
+    private final JToggleButton simpleBtn = new JToggleButton("Simple"), advBtn = new JToggleButton("Advanced");
+    private JRadioButtonMenuItem simpleItem, advItem;
+    private final JLabel modeLabel = new JLabel(" Mode: ");
     private final java.util.Map<Tool, JToggleButton> toolButtons = new java.util.EnumMap<>(Tool.class);
     private File current;
     private boolean syncing;
@@ -83,6 +86,7 @@ public final class AppFrame extends JFrame {
         });
         view.setNight(Prefs.night());
         nightItem.setSelected(Prefs.night());
+        setAdvanced(Prefs.advanced());
         rebuildRecents();
         updateUi();
     }
@@ -124,6 +128,14 @@ public final class AppFrame extends JFrame {
         em.addActionListener(e -> setEditMode(em.isSelected()));
         editToggle.addActionListener(e -> { em.setSelected(editToggle.isSelected()); setEditMode(editToggle.isSelected()); });
         edit.add(em);
+        simpleItem = new JRadioButtonMenuItem("Simple mode (click text to retype)");
+        advItem = new JRadioButtonMenuItem("Advanced mode (blocks, objects, lines, tables)");
+        ButtonGroup mgm = new ButtonGroup();
+        mgm.add(simpleItem); mgm.add(advItem);
+        simpleItem.addActionListener(e -> setAdvanced(false));
+        advItem.addActionListener(e -> setAdvanced(true));
+        edit.add(simpleItem);
+        edit.add(advItem);
         edit.add(new JMenuItem(deleteAct));
         edit.putClientProperty("editItem", em);
         mb.add(edit);
@@ -184,6 +196,11 @@ public final class AppFrame extends JFrame {
         undoBtn.setFocusable(false); redoBtn.setFocusable(false);
         tb.add(undoBtn);
         tb.add(redoBtn);
+        tb.addSeparator();
+        modeLabel.setVisible(false); simpleBtn.setVisible(false); advBtn.setVisible(false);
+        tb.add(modeLabel);
+        tb.add(simpleBtn);
+        tb.add(advBtn);
         tb.add(Box.createHorizontalGlue());
 
         buildEditBar();
@@ -214,6 +231,13 @@ public final class AppFrame extends JFrame {
 
     private void buildEditBar() {
         editBar.setFloatable(false);
+        ButtonGroup mg = new ButtonGroup();
+        simpleBtn.setFocusable(false); advBtn.setFocusable(false);
+        simpleBtn.setToolTipText("Simple: click any text and retype it directly.");
+        advBtn.setToolTipText("Advanced: select whole text blocks, move and resize text, pictures, lines and tables.");
+        mg.add(simpleBtn); mg.add(advBtn);
+        simpleBtn.addActionListener(e -> setAdvanced(false));
+        advBtn.addActionListener(e -> setAdvanced(true));
         ButtonGroup g = new ButtonGroup();
         Object[][] tools = {
                 {Tool.SELECT, "Select / edit text"}, {Tool.TEXT, "Add text"}, {Tool.PEN, "Pen"}, {Tool.HIGHLIGHT, "Highlight"},
@@ -384,6 +408,7 @@ public final class AppFrame extends JFrame {
         deleteAct.setEnabled(has && editor.enabled);
         editToggle.setEnabled(has);
         editBar.setVisible(has && editor.enabled);
+        modeLabel.setVisible(has && editor.enabled); simpleBtn.setVisible(has && editor.enabled); advBtn.setVisible(has && editor.enabled);
         setTitle((current == null ? "File Viewer" : (dirty ? "• " : "") + current.getName() + " – File Viewer"));
         if (has) status.setText(current.getAbsolutePath() + (dirty ? "   (unsaved changes)" : ""));
         else status.setText("Ready");
@@ -495,6 +520,18 @@ public final class AppFrame extends JFrame {
     }
 
     // ------------------------------------------------------------------ Mod suntingan & alat
+
+    private void setAdvanced(boolean adv) {
+        editor.setAdvanced(adv);
+        Prefs.setAdvanced(adv);
+        simpleBtn.setSelected(!adv);
+        advBtn.setSelected(adv);
+        if (simpleItem != null) { simpleItem.setSelected(!adv); advItem.setSelected(adv); }
+        toolButtons.get(Tool.SELECT).setText(adv ? "Select / move" : "Select / edit text");
+        if (editor.enabled) status.setText(adv
+                ? "Advanced: click text to select its block, double-click to edit; drag empty space to select a region."
+                : "Simple: click any text to retype it.");
+    }
 
     private void setEditMode(boolean on) {
         if (!need()) { editToggle.setSelected(false); editMenuItem.setSelected(false); return; }

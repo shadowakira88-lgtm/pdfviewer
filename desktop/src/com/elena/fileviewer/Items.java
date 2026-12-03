@@ -43,6 +43,25 @@ public final class Items {
         public boolean bold, italic;
         /** Kawasan teks asal yang perlu ditutup (null jika teks baharu). */
         public RectF cover;
+        /** Jarak antara baris (0 = lalai 1.2 x saiz). */
+        public float leading;
+        // keadaan asal (untuk teks yang diambil daripada PDF): jika tidak berubah, tidak perlu ditulis semula
+        String origText;
+        float origX, origY, origSize, origLeading;
+        boolean origBold, origItalic;
+        int origFamily;
+
+        /** Tandakan keadaan semasa sebagai asal. */
+        public void markOriginal() {
+            origText = text; origX = x; origY = y; origSize = size; origLeading = leading;
+            origBold = bold; origItalic = italic; origFamily = family;
+        }
+
+        /** Teks PDF asal yang belum diubah apa-apa. */
+        public boolean untouched() {
+            return cover != null && origText != null && text.equals(origText) && x == origX && y == origY && size == origSize
+                    && leading == origLeading && bold == origBold && italic == origItalic && family == origFamily;
+        }
 
         public TextItem(int page, float x, float y, String text, float size, int color, boolean bold, boolean italic,
                         int family, RectF cover, int coverColor) {
@@ -51,7 +70,7 @@ public final class Items {
             this.bold = bold; this.italic = italic; this.family = family; this.cover = cover; this.coverColor = coverColor;
         }
 
-        public float lineHeight() { return size * 1.2f; }
+        public float lineHeight() { return leading > 0f ? leading : size * 1.2f; }
 
         public float baseline(int i) { return y + size * 0.95f + i * lineHeight(); }
 
@@ -79,7 +98,11 @@ public final class Items {
         @Override public void move(float dx, float dy) { x += dx; y += dy; }
 
         @Override public Item copy() {
-            return new TextItem(page, x, y, text, size, color, bold, italic, family, cover == null ? null : new RectF(cover), coverColor);
+            TextItem c = new TextItem(page, x, y, text, size, color, bold, italic, family, cover == null ? null : new RectF(cover), coverColor);
+            c.leading = leading;
+            c.origText = origText; c.origX = origX; c.origY = origY; c.origSize = origSize; c.origLeading = origLeading;
+            c.origBold = origBold; c.origItalic = origItalic; c.origFamily = origFamily;
+            return c;
         }
     }
 

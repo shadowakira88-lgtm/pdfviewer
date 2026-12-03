@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.pdfbox.contentstream.PDFGraphicsStreamEngine;
 import org.apache.pdfbox.contentstream.PDFStreamEngine;
 import org.apache.pdfbox.contentstream.operator.DrawObject;
 import org.apache.pdfbox.contentstream.operator.Operator;
@@ -33,6 +34,7 @@ import org.apache.pdfbox.pdmodel.graphics.PDXObject;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImage;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -269,6 +271,183 @@ public final class Engine implements AutoCloseable {
         }
     }
 
+
+    // ---------------------------------------------------------------- Objek vektor & blok teks (mod Advanced)
+
+    /** Kotak objek vektor pada halaman: kumpulan (form XObject) dan laluan tunggal (garis, segi empat, lengkung). */
+    public static final class ObjectInfo {
+        public final List<RectF> groups = new ArrayList<>();
+        public final List<RectF> paths = new ArrayList<>();
+    }
+
+    public ObjectInfo analyzeObjects(int index) {
+        if (doc == null) throw new IllegalStateException("PDF not open");
+        ObjectInfo out = new ObjectInfo();
+        try {
+            PDPage page = doc.getPage(index);
+            ObjectFinder f = new ObjectFinder(page, xform(page), out);
+            f.processPage(page);
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static final class ObjectFinder extends PDFGraphicsStreamEngine {
+        final PageXform xf;
+        final ObjectInfo out;
+        final float pageW, pageH;
+        float minX, minY, maxX, maxY;
+        boolean has;
+        java.awt.geom.Point2D cur = new java.awt.geom.Point2D.Float();
+
+        ObjectFinder(PDPage page, PageXform xf, ObjectInfo out) {
+            super(page);
+            this.xf = xf;
+            this.out = out;
+            this.pageW = xf.dispW;
+            this.pageH = xf.dispH;
+            reset();
+        }
+
+        private void reset() { has = false; minX = minY = Float.MAX_VALUE; maxX = maxY = -Float.MAX_VALUE; }
+
+        private void add(double x, double y) {
+            float[] d = xf.toDisplay((float) x, (float) y);
+            minX = Math.min(minX, d[0]); maxX = Math.max(maxX, d[0]);
+            minY = Math.min(minY, d[1]); maxY = Math.max(maxY, d[1]);
+            has = true;
+        }
+
+        private boolean tooBig(float w, float h) { return w > 0.4f * pageW && h > 0.4f * pageH; }
+
+        private void finish(boolean stroke) {
+            if (!has) return;
+            float pad = 0f;
+            if (stroke) {
+                Matrix m = getGraphicsState().getCurrentTransformationMatrix();
+                pad = Math.max(0.4f, getGraphicsState().getLineWidth() * Math.abs(m.getScalingFactorX()) / 2f);
+            }
+            float l = minX - pad, t = minY - pad, r = maxX + pad, b = maxY + pad;
+            if (r - l < 40000f && !tooBig(r - l, b - t) && r > -50 && l < pageW + 50 && b > -50 && t < pageH + 50) out.paths.add(new RectF(l, t, r, b));
+            reset();
+        }
+
+        @Override public void showForm(PDFormXObject form) throws IOException {
+            try {
+                PDRectangle bb = form.getBBox();
+                if (bb != null) {
+                    Matrix m = form.getMatrix().multiply(getGraphicsState().getCurrentTransformationMatrix());
+                    float l = Float.MAX_VALUE, t = Float.MAX_VALUE, r = -Float.MAX_VALUE, b = -Float.MAX_VALUE;
+                    float[][] c = {{bb.getLowerLeftX(), bb.getLowerLeftY()}, {bb.getUpperRightX(), bb.getLowerLeftY()},
+                            {bb.getUpperRightX(), bb.getUpperRightY()}, {bb.getLowerLeftX(), bb.getUpperRightY()}};
+                    for (float[] p : c) {
+                        java.awt.geom.Point2D.Float q = m.transformPoint(p[0], p[1]);
+                        float[] d = xf.toDisplay(q.x, q.y);
+                        l = Math.min(l, d[0]); r = Math.max(r, d[0]); t = Math.min(t, d[1]); b = Math.max(b, d[1]);
+                    }
+                    if (r - l > 4f && b - t > 4f && !tooBig(r - l, b - t) && r > 0 && l < pageW && b > 0 && t < pageH) out.groups.add(new RectF(l, t, r, b));
+                }
+            } catch (Throwable ignored) {
+            }
+            super.showForm(form);
+        }
+
+        @Override public void appendRectangle(java.awt.geom.Point2D p0, java.awt.geom.Point2D p1, java.awt.geom.Point2D p2, java.awt.geom.Point2D p3) {
+            add(p0.getX(), p0.getY()); add(p1.getX(), p1.getY()); add(p2.getX(), p2.getY()); add(p3.getX(), p3.getY());
+        }
+
+        @Override public void drawImage(PDImage pdImage) { }
+
+        @Override public void clip(int windingRule) { }
+
+        @Override public void moveTo(float x, float y) { add(x, y); cur = new java.awt.geom.Point2D.Float(x, y); }
+
+        @Override public void lineTo(float x, float y) { add(x, y); cur = new java.awt.geom.Point2D.Float(x, y); }
+
+        @Override public void curveTo(float x1, float y1, float x2, float y2, float x3, float y3) {
+            add(x1, y1); add(x2, y2); add(x3, y3); cur = new java.awt.geom.Point2D.Float(x3, y3);
+        }
+
+        @Override public java.awt.geom.Point2D getCurrentPoint() { return cur; }
+
+        @Override public void closePath() { }
+
+        @Override public void endPath() { reset(); }
+
+        @Override public void strokePath() { finish(true); }
+
+        @Override public void fillPath(int windingRule) { finish(false); }
+
+        @Override public void fillAndStrokePath(int windingRule) { finish(true); }
+
+        @Override public void shadingFill(COSName shadingName) { }
+    }
+
+    /** Blok teks: beberapa baris bersebelahan dengan fon yang sama, dikumpulkan sebagai satu perenggan. */
+    public static final class Block {
+        public final List<TextRun> runs = new ArrayList<>();
+        public final RectF rect;
+
+        Block(List<TextRun> rs) {
+            runs.addAll(rs);
+            RectF r = new RectF(rs.get(0).rect);
+            for (TextRun t : rs) {
+                r.left = Math.min(r.left, t.rect.left); r.top = Math.min(r.top, t.rect.top);
+                r.right = Math.max(r.right, t.rect.right); r.bottom = Math.max(r.bottom, t.rect.bottom);
+            }
+            rect = r;
+        }
+
+        public String text() {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < runs.size(); i++) { if (i > 0) sb.append('\n'); sb.append(runs.get(i).text); }
+            return sb.toString();
+        }
+
+        public TextRun first() { return runs.get(0); }
+
+        /** Jarak garis dasar antara baris (median), 0 jika satu baris. */
+        public float leading() {
+            if (runs.size() < 2) return 0f;
+            float[] d = new float[runs.size() - 1];
+            for (int i = 1; i < runs.size(); i++) d[i - 1] = base(runs.get(i)) - base(runs.get(i - 1));
+            java.util.Arrays.sort(d);
+            return d[d.length / 2];
+        }
+    }
+
+    static float base(TextRun r) { return r.rect.top + r.size * 0.95f; }
+
+    public static List<Block> groupBlocks(List<TextRun> runs) {
+        List<TextRun> sorted = new ArrayList<>(runs);
+        sorted.sort((a, b) -> { int c = Float.compare(base(a), base(b)); return c != 0 ? c : Float.compare(a.rect.left, b.rect.left); });
+        List<List<TextRun>> groups = new ArrayList<>();
+        for (TextRun r : sorted) {
+            List<TextRun> best = null;
+            float bestD = Float.MAX_VALUE;
+            for (List<TextRun> g : groups) {
+                TextRun l = g.get(g.size() - 1);
+                float dy = base(r) - base(l);
+                if (dy < 0.6f * r.size || dy > 2.3f * r.size) continue;
+                if (Math.abs(l.size - r.size) > 0.15f * r.size || l.bold != r.bold || l.italic != r.italic || l.family != r.family) continue;
+                boolean overlapX = r.rect.left <= l.rect.right && r.rect.right >= l.rect.left;
+                boolean alignedLeft = Math.abs(r.rect.left - g.get(0).rect.left) <= 0.8f * r.size || Math.abs(r.rect.left - l.rect.left) <= 0.8f * r.size;
+                if (!overlapX && !alignedLeft) continue;
+                // jangan sambung jika baris-baris berselang-seli (jarak tidak sekata)
+                if (g.size() >= 2) {
+                    float prev = base(l) - base(g.get(g.size() - 2));
+                    if (Math.abs(dy - prev) > 0.6f * r.size) continue;
+                }
+                if (dy < bestD) { bestD = dy; best = g; }
+            }
+            if (best == null) { best = new ArrayList<>(); groups.add(best); }
+            best.add(r);
+        }
+        List<Block> out = new ArrayList<>();
+        for (List<TextRun> g : groups) out.add(new Block(g));
+        return out;
+    }
+
     // ---------------------------------------------------------------- Terapkan suntingan
 
     private static PDFont loadFont(PDDocument d, Map<String, PDFont> cache, int family, boolean bold, boolean italic) throws IOException {
@@ -390,7 +569,7 @@ public final class Engine implements AutoCloseable {
     private static void drawItem(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, Item item) throws IOException {
         if (item instanceof TextItem) {
             TextItem t = (TextItem) item;
-            drawText(d, cs, xf, fonts, t.family, t.bold, t.italic, t.size, t.color, t.x, t.y, t.text);
+            drawText(d, cs, xf, fonts, t.family, t.bold, t.italic, t.size, t.color, t.x, t.y, t.text, t.lineHeight());
         } else if (item instanceof ImageItem) {
             ImageItem im = (ImageItem) item;
             if (im.hidden) return;
@@ -433,10 +612,9 @@ public final class Engine implements AutoCloseable {
     }
 
     private static void drawText(PDDocument d, PDPageContentStream cs, PageXform xf, Map<String, PDFont> fonts, int family, boolean bold,
-                                 boolean italic, float size, int color, float x, float y, String text) throws IOException {
+                                 boolean italic, float size, int color, float x, float y, String text, float lh) throws IOException {
         if (text.trim().isEmpty()) return;
         PDFont font = loadFont(d, fonts, family, bold, italic);
-        float lh = size * 1.2f;
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
             if (lines[i].isEmpty()) continue;
@@ -518,7 +696,7 @@ public final class Engine implements AutoCloseable {
                 poly(cs, xf, rectPts(cell));
                 cs.closePath();
                 cs.clip();
-                drawText(d, cs, xf, fonts, t.family, false, false, t.size, t.textColor, cell.left + 3f, cell.top + (rh - t.size * 1.2f) / 2f, txt);
+                drawText(d, cs, xf, fonts, t.family, false, false, t.size, t.textColor, cell.left + 3f, cell.top + (rh - t.size * 1.2f) / 2f, txt, t.size * 1.2f);
                 cs.restoreGraphicsState();
             }
         }

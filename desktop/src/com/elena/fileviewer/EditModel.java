@@ -3,6 +3,7 @@ package com.elena.fileviewer;
 import com.elena.fileviewer.Geom.RectF;
 import com.elena.fileviewer.Items.ImageItem;
 import com.elena.fileviewer.Items.Item;
+import com.elena.fileviewer.Items.TextItem;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,7 +63,11 @@ public final class EditModel {
     /** Item yang benar-benar perlu ditulis ke PDF. */
     public List<Item> effective() {
         List<Item> out = new ArrayList<>();
-        for (Item i : items) if (!(i instanceof ImageItem && ((ImageItem) i).untouched())) out.add(i);
+        for (Item i : items) {
+            if (i instanceof ImageItem && ((ImageItem) i).untouched()) continue;
+            if (i instanceof TextItem && ((TextItem) i).untouched()) continue;
+            out.add(i);
+        }
         return out;
     }
 

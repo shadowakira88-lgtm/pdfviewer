@@ -64,6 +64,10 @@ public final class Prefs {
 
     public static void clearRecents() { saveRecents(new ArrayList<>()); }
 
+    public static boolean advanced() { return P.getBoolean("advanced", false); }
+
+    public static void setAdvanced(boolean v) { P.putBoolean("advanced", v); }
+
     public static boolean night() { return P.getBoolean("night", false); }
 
     public static void setNight(boolean v) { P.putBoolean("night", v); }

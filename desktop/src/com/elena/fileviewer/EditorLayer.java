@@ -35,6 +35,8 @@ public final class EditorLayer {
     public int family = 0;
     public boolean bold, italic;
     public boolean enabled;
+    /** false = Simple (klik terus taip semula teks), true = Advanced (blok teks, objek, garis, jadual). */
+    public boolean advanced;
     public Runnable onChange;
     public java.util.function.Consumer<String> onStatus;
 
@@ -43,6 +45,10 @@ public final class EditorLayer {
     private PointF dragStart, dragLast;
     private boolean dragMoving, dragResizing, dragCheckpointed;
     private Item creating;
+    private final Map<Integer, Engine.ObjectInfo> objs = new HashMap<>();
+    private int dragHandle = -1;
+    private RectF marquee;
+    private int marqueePage = -1;
     private final JTextArea area = new JTextArea();
     private TextItem editing;
     private boolean editNew, editFresh;
@@ -79,6 +85,11 @@ public final class EditorLayer {
         v.getActionMap().put("del", new AbstractAction() {
             @Override public void actionPerformed(ActionEvent e) { deleteSelected(); }
         });
+        v.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "editsel");
+        v.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), "editsel");
+        v.getActionMap().put("editsel", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) { if (enabled && selected instanceof TextItem) startEdit((TextItem) selected, false); }
+        });
         v.overlay = this::paint;
     }
 
@@ -97,7 +108,9 @@ public final class EditorLayer {
         commitEdit();
         m.clear();
         infos.clear();
+        objs.clear();
         bitmaps.clear();
+        marquee = null;
         selected = null;
         creating = null;
         fire();
@@ -115,6 +128,8 @@ public final class EditorLayer {
         v.setCursor(on ? Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR) : Cursor.getDefaultCursor());
         v.repaint();
     }
+
+    public void setAdvanced(boolean on) { commitEdit(); advanced = on; selected = null; marquee = null; fire(); v.repaint(); }
 
     public void setTool(Tool t) { commitEdit(); tool = t; creating = null; v.repaint(); }
 
@@ -156,6 +171,7 @@ public final class EditorLayer {
             Item it = m.items.get(i);
             if (it.page != page) continue;
             if (it instanceof ImageItem && ((ImageItem) it).hidden) continue;
+            if (it != selected && (it instanceof ImageItem && ((ImageItem) it).untouched() || it instanceof TextItem && ((TextItem) it).untouched())) continue;
             RectF b = it.bounds();
             if (it instanceof ShapeItem && ((ShapeItem) it).kind == ShapeKind.LINE || it instanceof ShapeItem && ((ShapeItem) it).kind == ShapeKind.ARROW) {
                 ShapeItem s = (ShapeItem) it;
@@ -184,11 +200,28 @@ public final class EditorLayer {
         return null;
     }
 
-    private boolean onHandle(Item it, int page, MouseEvent e) {
-        if (it == null || it instanceof TextItem || it instanceof InkItem) return false;
+    /** Indeks pemegang: 0 NW, 1 N, 2 NE, 3 W, 4 E, 5 SW, 6 S, 7 SE. -1 jika tiada. */
+    private int handleAt(Item it, int page, MouseEvent e) {
+        if (it == null || it instanceof InkItem || it.page != page) return -1;
         RectF b = it.bounds();
-        Point p = v.toPx(page, b.right, b.bottom);
-        return Math.abs(e.getX() - p.x) <= 8 && Math.abs(e.getY() - p.y) <= 8;
+        float[] xs = {b.left, b.centerX(), b.right}, ys = {b.top, b.centerY(), b.bottom};
+        int[][] map = {{0, 0}, {1, 0}, {2, 0}, {0, 1}, {2, 1}, {0, 2}, {1, 2}, {2, 2}};
+        for (int i = 0; i < 8; i++) {
+            if (!advanced && i != 7) continue;
+            if (it instanceof TextItem && (i == 1 || i == 3 || i == 4 || i == 6)) continue;
+            if (!advanced && it instanceof TextItem) continue;
+            Point p = v.toPx(page, xs[map[i][0]], ys[map[i][1]]);
+            if (Math.abs(e.getX() - p.x) <= 7 && Math.abs(e.getY() - p.y) <= 7) return i;
+        }
+        return -1;
+    }
+
+    private static int cursorFor(int h) {
+        switch (h) {
+            case 0: return Cursor.NW_RESIZE_CURSOR; case 1: return Cursor.N_RESIZE_CURSOR; case 2: return Cursor.NE_RESIZE_CURSOR;
+            case 3: return Cursor.W_RESIZE_CURSOR; case 4: return Cursor.E_RESIZE_CURSOR; case 5: return Cursor.SW_RESIZE_CURSOR;
+            case 6: return Cursor.S_RESIZE_CURSOR; default: return Cursor.SE_RESIZE_CURSOR;
+        }
     }
 
     private void onMove(MouseEvent e) {
@@ -197,11 +230,81 @@ public final class EditorLayer {
         Cursor c = Cursor.getDefaultCursor();
         if (page >= 0 && tool == Tool.SELECT) {
             float[] p = pt(e, page);
-            if (onHandle(selected, page, e)) c = Cursor.getPredefinedCursor(Cursor.SE_RESIZE_CURSOR);
+            int h = handleAt(selected, page, e);
+            if (h >= 0) c = Cursor.getPredefinedCursor(cursorFor(h));
             else if (hit(page, p[0], p[1]) != null) c = Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR);
-            else if (runAt(page, p[0], p[1]) != null || imageAt(page, p[0], p[1]) != null) c = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR);
+            else if (advanced ? blockAt(page, p[0], p[1]) != null || imageAt(page, p[0], p[1]) != null : runAt(page, p[0], p[1]) != null || imageAt(page, p[0], p[1]) != null)
+                c = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR);
+            else if (advanced) c = Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR);
         } else if (page >= 0) c = Cursor.getPredefinedCursor(tool == Tool.TEXT ? Cursor.TEXT_CURSOR : Cursor.CROSSHAIR_CURSOR);
         v.setCursor(c);
+    }
+
+    private boolean covered(int page, RectF r) {
+        for (Item it : m.items) {
+            if (it instanceof TextItem && it.page == page && ((TextItem) it).cover != null && overlaps(((TextItem) it).cover, r)) return true;
+        }
+        return false;
+    }
+
+    private Engine.Block blockAt(int page, float x, float y) {
+        PageInfo pi = info(page);
+        if (pi == null) return null;
+        List<TextRun> free = new ArrayList<>();
+        for (TextRun r : pi.runs) if (!covered(page, r.rect)) free.add(r);
+        for (Engine.Block b : Engine.groupBlocks(free)) {
+            RectF r = b.rect;
+            if (x >= r.left - 1.5f && x <= r.right + 1.5f && y >= r.top - 1.5f && y <= r.bottom + 1.5f) {
+                // pastikan klik betul-betul dalam salah satu baris (bukan celah antara baris pelik)
+                for (TextRun t : b.runs) {
+                    if (x >= t.rect.left - 1.5f && x <= t.rect.right + 1.5f && y >= t.rect.top - 1.5f && y <= t.rect.bottom + 1.5f) return b;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Objek vektor di bawah titik: kumpulan terkecil dahulu, jika tiada laluan terkecil. */
+    private RectF objectAt(int page, float x, float y) {
+        Engine.ObjectInfo oi = objs.get(page);
+        if (oi == null && eng != null) { oi = eng.analyzeObjects(page); objs.put(page, oi); }
+        if (oi == null) return null;
+        float tol = Math.max(1.5f, 3f / v.pxPerPt());
+        RectF best = null;
+        float bestA = Float.MAX_VALUE;
+        for (RectF r : oi.groups) {
+            if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+                float a = r.width() * r.height();
+                if (a < bestA) { bestA = a; best = r; }
+            }
+        }
+        if (best != null) return best;
+        for (RectF r : oi.paths) {
+            if (x >= r.left - tol && x <= r.right + tol && y >= r.top - tol && y <= r.bottom + tol) {
+                float a = Math.max(r.width(), 1f) * Math.max(r.height(), 1f);
+                if (a < bestA) { bestA = a; best = r; }
+            }
+        }
+        if (best != null) {
+            for (Item it : m.items) if (it instanceof ImageItem && it.page == page && ((ImageItem) it).cover != null && overlaps(((ImageItem) it).cover, best)) return null;
+        }
+        return best;
+    }
+
+    /** Ambil kawasan halaman sebagai imej yang boleh dialih/diubah saiz (kandungan asal ditutup). */
+    private ImageItem captureRegion(int page, RectF r0) {
+        float[] sz = v.pageSizePt(page);
+        RectF r = new RectF(Math.max(0, r0.left), Math.max(0, r0.top), Math.min(sz[0], r0.right), Math.min(sz[1], r0.bottom));
+        if (r.width() < 2f || r.height() < 2f) return null;
+        float scale = (float) Math.min(4.0, Math.sqrt(6_000_000.0 / (r.width() * r.height())));
+        scale = Math.max(1f, scale);
+        BufferedImage img = v.renderRegion(page, r.left, r.top, r.right, r.bottom, scale);
+        if (img == null) return null;
+        int bg = ColorSampler.background(img, new RectF(0, 0, img.getWidth() / scale, img.getHeight() / scale), scale);
+        m.checkpoint();
+        ImageItem it = new ImageItem(page, new RectF(r), img, new RectF(r), bg, false);
+        m.items.add(it);
+        return it;
     }
 
     private TextRun runAt(int page, float x, float y) {
@@ -292,46 +395,77 @@ public final class EditorLayer {
         v.repaint();
     }
 
+    private TextItem textFromBlock(int page, Engine.Block b) {
+        TextRun f = b.first();
+        BufferedImage bmp = bitmap(page);
+        int bg = bmp == null ? Geom.WHITE : ColorSampler.background(bmp, b.rect, PAGE_PX);
+        int fg = bmp == null ? Geom.BLACK : ColorSampler.text(bmp, b.rect, PAGE_PX, bg);
+        RectF cover = new RectF(b.rect.left - 0.8f, b.rect.top - 0.8f, b.rect.right + 0.8f, b.rect.bottom + 0.8f);
+        TextItem t = new TextItem(page, b.rect.left, f.rect.top, b.text(), f.size, fg, f.bold, f.italic, f.family, cover, bg);
+        t.leading = b.leading();
+        t.markOriginal();
+        return t;
+    }
+
     private void pressSelect(MouseEvent e, int page, float x, float y) {
-        if (onHandle(selected, page, e)) { dragResizing = true; return; }
+        int hd = handleAt(selected, page, e);
+        if (hd >= 0) { dragResizing = true; dragHandle = hd; return; }
         Item h = hit(page, x, y);
         if (h != null) { selected = h; dragMoving = true; fire(); return; }
-        TextRun r = runAt(page, x, y);
-        if (r != null) {
-            BufferedImage bmp = bitmap(page);
-            int bg = bmp == null ? Geom.WHITE : ColorSampler.background(bmp, r.rect, PAGE_PX);
-            int fg = bmp == null ? Geom.BLACK : ColorSampler.text(bmp, r.rect, PAGE_PX, bg);
-            m.checkpoint();
-            RectF cover = new RectF(r.rect.left - 0.8f, r.rect.top - 0.8f, r.rect.right + 0.8f, r.rect.bottom + 0.8f);
-            TextItem t = new TextItem(page, r.rect.left, r.rect.top, r.text, r.size, fg, r.bold, r.italic, r.family, cover, bg);
-            // letakkan teks supaya garis dasar sama dengan teks asal
-            t.y = r.rect.bottom - r.size * 0.95f - (r.rect.height() - r.size * 1.2f) * 0.0f - (r.size * 0.25f);
-            t.y = r.rect.top + (r.rect.height() - t.lineHeight()) / 2f;
-            m.items.add(t);
-            selected = t;
-            startEdit(t, false, true);
-            return;
+        if (advanced) {
+            Engine.Block blk = blockAt(page, x, y);
+            if (blk != null) {
+                m.checkpoint();
+                TextItem t = textFromBlock(page, blk);
+                m.items.add(t);
+                selected = t;
+                dragMoving = true;
+                status("Double-click or press Enter to edit the text. Drag to move, corner handles resize.");
+                fire();
+                return;
+            }
+        } else {
+            TextRun r = runAt(page, x, y);
+            if (r != null) {
+                BufferedImage bmp = bitmap(page);
+                int bg = bmp == null ? Geom.WHITE : ColorSampler.background(bmp, r.rect, PAGE_PX);
+                int fg = bmp == null ? Geom.BLACK : ColorSampler.text(bmp, r.rect, PAGE_PX, bg);
+                m.checkpoint();
+                RectF cover = new RectF(r.rect.left - 0.8f, r.rect.top - 0.8f, r.rect.right + 0.8f, r.rect.bottom + 0.8f);
+                TextItem t = new TextItem(page, r.rect.left, r.rect.top, r.text, r.size, fg, r.bold, r.italic, r.family, cover, bg);
+                t.markOriginal();
+                m.items.add(t);
+                selected = t;
+                startEdit(t, false, true);
+                return;
+            }
         }
         RectF ir = imageAt(page, x, y);
         if (ir != null) {
-            BufferedImage bmp = bitmap(page);
-            BufferedImage crop = null;
-            int bg = Geom.WHITE;
-            if (bmp != null) {
-                int l = Math.max(0, (int) (ir.left * PAGE_PX)), t = Math.max(0, (int) (ir.top * PAGE_PX));
-                int w = Math.max(1, Math.min(bmp.getWidth() - l, (int) (ir.width() * PAGE_PX))), hh = Math.max(1, Math.min(bmp.getHeight() - t, (int) (ir.height() * PAGE_PX)));
-                crop = new BufferedImage(w, hh, BufferedImage.TYPE_INT_RGB);
-                Graphics2D g = crop.createGraphics();
-                g.drawImage(bmp.getSubimage(l, t, w, hh), 0, 0, null);
-                g.dispose();
-                bg = ColorSampler.background(bmp, ir, PAGE_PX);
+            ImageItem im = captureRegion(page, ir);
+            if (im != null) {
+                im.photo = true;
+                selected = im;
+                dragMoving = true;
+                fire();
+                return;
             }
-            if (crop == null) { selected = null; return; }
-            m.checkpoint();
-            ImageItem im = new ImageItem(page, new RectF(ir), crop, new RectF(ir), bg, true);
-            m.items.add(im);
-            selected = im;
-            dragMoving = true;
+        }
+        if (advanced) {
+            RectF or = objectAt(page, x, y);
+            if (or != null) {
+                ImageItem im = captureRegion(page, or);
+                if (im != null) {
+                    selected = im;
+                    dragMoving = true;
+                    status("Moved as an image: vector lines and text in this area become a picture once moved.");
+                    fire();
+                    return;
+                }
+            }
+            selected = null;
+            marqueePage = page;
+            marquee = new RectF(x, y, x, y);
             fire();
             return;
         }
@@ -343,7 +477,10 @@ public final class EditorLayer {
         if (!enabled || dragPage < 0 || dragStart == null) return;
         float[] p = pt(e, dragPage);
         float dx = p[0] - dragLast.x, dy = p[1] - dragLast.y;
-        if (creating instanceof InkItem) {
+        if (marquee != null) {
+            marquee.right = p[0];
+            marquee.bottom = p[1];
+        } else if (creating instanceof InkItem) {
             ((InkItem) creating).pts.add(new PointF(p[0], p[1]));
         } else if (creating instanceof ShapeItem) {
             ShapeItem s = (ShapeItem) creating;
@@ -371,9 +508,19 @@ public final class EditorLayer {
                     selected.move(dx, dy);
                 } else {
                     RectF b = selected.bounds();
-                    float nr = Math.max(b.left + 4f, b.right + dx), nb = Math.max(b.top + 4f, b.bottom + dy);
-                    if (e.isShiftDown() && b.height() > 0.01f) nb = b.top + (nr - b.left) * b.height() / b.width();
-                    selected.setBounds(new RectF(b.left, b.top, nr, nb));
+                    float l = b.left, t = b.top, r = b.right, bt = b.bottom;
+                    int hd = dragHandle;
+                    if (hd == 0 || hd == 3 || hd == 5) l = Math.min(r - 4f, l + dx);
+                    if (hd == 2 || hd == 4 || hd == 7) r = Math.max(l + 4f, r + dx);
+                    if (hd == 0 || hd == 1 || hd == 2) t = Math.min(bt - 4f, t + dy);
+                    if (hd == 5 || hd == 6 || hd == 7) bt = Math.max(t + 4f, bt + dy);
+                    boolean corner = hd == 0 || hd == 2 || hd == 5 || hd == 7;
+                    if (corner && (e.isShiftDown() || selected instanceof TextItem) && b.width() > 0.01f && b.height() > 0.01f) {
+                        float k = b.width() / b.height();
+                        float nh = (r - l) / k;
+                        if (hd == 0 || hd == 2) t = bt - nh; else bt = t + nh;
+                    }
+                    selected.setBounds(new RectF(l, t, r, bt));
                 }
             }
         }
@@ -383,7 +530,19 @@ public final class EditorLayer {
 
     private void onRelease(MouseEvent e) {
         if (!enabled) return;
-        if (creating instanceof ShapeItem) {
+        if (marquee != null) {
+            RectF mq = marquee;
+            int pg = marqueePage;
+            marquee = null;
+            mq.sort();
+            if (mq.width() >= 6f && mq.height() >= 6f) {
+                ImageItem im = captureRegion(pg, mq);
+                if (im != null) {
+                    selected = im;
+                    status("Region selected: move or resize it. It becomes a picture once changed.");
+                }
+            }
+        } else if (creating instanceof ShapeItem) {
             ShapeItem s = (ShapeItem) creating;
             RectF b = s.bounds();
             boolean tiny = b.width() < 2f && b.height() < 2f;
@@ -395,6 +554,7 @@ public final class EditorLayer {
         creating = null;
         dragStart = null;
         dragMoving = dragResizing = false;
+        dragHandle = -1;
         fire();
         v.repaint();
     }
@@ -589,6 +749,7 @@ public final class EditorLayer {
         for (Item it : m.items) {
             if (it.page < 0 || it.page >= v.pageCount()) continue;
             if (it instanceof ImageItem && ((ImageItem) it).untouched()) continue;
+            if (it instanceof TextItem && ((TextItem) it).untouched() && it != editing) continue;
             Rectangle pr = v.pageRect(it.page);
             Shape oldClip = g.getClip();
             g.clip(pr);
@@ -603,13 +764,30 @@ public final class EditorLayer {
             g.setColor(new Color(0x1565C0));
             g.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[]{4f, 3f}, 0f));
             g.drawRect(a.x - 2, a.y - 2, z.x - a.x + 4, z.y - a.y + 4);
-            if (!(selected instanceof TextItem) && !(selected instanceof InkItem)) {
+            if (!(selected instanceof InkItem)) {
+                float[] xs = {b.left, b.centerX(), b.right}, ys = {b.top, b.centerY(), b.bottom};
+                int[][] map = {{0, 0}, {1, 0}, {2, 0}, {0, 1}, {2, 1}, {0, 2}, {1, 2}, {2, 2}};
                 g.setStroke(new BasicStroke(1f));
-                g.setColor(Color.WHITE);
-                g.fillRect(z.x - 5, z.y - 5, 10, 10);
-                g.setColor(new Color(0x1565C0));
-                g.drawRect(z.x - 5, z.y - 5, 10, 10);
+                for (int i = 0; i < 8; i++) {
+                    if (!advanced && (i != 7 || selected instanceof TextItem)) continue;
+                    if (selected instanceof TextItem && (i == 1 || i == 3 || i == 4 || i == 6)) continue;
+                    Point hp = v.toPx(selected.page, xs[map[i][0]], ys[map[i][1]]);
+                    g.setColor(Color.WHITE);
+                    g.fillRect(hp.x - 4, hp.y - 4, 9, 9);
+                    g.setColor(new Color(0x1565C0));
+                    g.drawRect(hp.x - 4, hp.y - 4, 9, 9);
+                }
             }
+        }
+        if (marquee != null && marqueePage >= 0 && marqueePage < v.pageCount()) {
+            RectF q = new RectF(marquee);
+            q.sort();
+            Point a = v.toPx(marqueePage, q.left, q.top), z = v.toPx(marqueePage, q.right, q.bottom);
+            g.setColor(new Color(0x331565C0, true));
+            g.fillRect(a.x, a.y, z.x - a.x, z.y - a.y);
+            g.setColor(new Color(0x1565C0));
+            g.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[]{4f, 3f}, 0f));
+            g.drawRect(a.x, a.y, z.x - a.x, z.y - a.y);
         }
     }
 
