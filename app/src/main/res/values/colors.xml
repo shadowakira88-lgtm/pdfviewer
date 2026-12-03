@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand">#1565C0</color>
+    <color name="icon_bg">#03060C</color>
     <color name="white">#FFFFFF</color>
     <color name="viewer_bg">#424242</color>
     <color name="label_bg">#B3000000</color>
